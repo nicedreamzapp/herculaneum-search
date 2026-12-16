@@ -106,6 +106,23 @@ footer{padding:40px 0 70px;color:var(--muted);font-size:15px;border-top:1px soli
   <div id="finds"></div>
 </div></section>
 
+<section id="prize"><div class="wrap">
+  <div class="kicker">December 2026 · What's next</div>
+  <h2>Now we're competing for the 3D ink prize</h2>
+  <div class="rule"></div>
+  <p class="note">The Vesuvius Challenge opened a <b>$150,000 prize</b> for finding ink straight in the 3D scan, with no hand-traced surfaces. It is judged on the top third of 13 unread scrolls, a region nobody is allowed to train on. Entries are due <b>January 10, 2027</b>. We are entering.</p>
+  <p class="note">Models that read the raw 3D scan directly are close to guessing at this resolution. The leading open methods first find the papyrus sheet inside each small block of the scan, then read that sheet. Our plan is to find the sheet more accurately, combine several readers, and judge ourselves on letters we can see, not just a score.</p>
+  <div style="overflow-x:auto;margin:22px 0"><table style="border-collapse:collapse;width:100%;max-width:640px;font:15px/1.4 -apple-system,system-ui,sans-serif;color:var(--text)">
+    <tr style="color:var(--muted);text-align:left"><th style="padding:8px 10px;border-bottom:1px solid var(--line)">First test, 5 blocks of PHerc. 0841</th><th style="padding:8px 10px;border-bottom:1px solid var(--line)">Score (0.5 = guessing)</th><th style="padding:8px 10px;border-bottom:1px solid var(--line)">Seconds per block</th></tr>
+    <tr><td style="padding:8px 10px;border-bottom:1px solid var(--line)">incrop-3d-ink</td><td style="padding:8px 10px;border-bottom:1px solid var(--line)"><b>0.77</b></td><td style="padding:8px 10px;border-bottom:1px solid var(--line)">39</td></tr>
+    <tr><td style="padding:8px 10px;border-bottom:1px solid var(--line)">vesuvius-3d-recto-stos</td><td style="padding:8px 10px;border-bottom:1px solid var(--line)"><b>0.69</b></td><td style="padding:8px 10px;border-bottom:1px solid var(--line)">20</td></tr>
+    <tr><td style="padding:8px 10px">stos, the official 3D baseline</td><td style="padding:8px 10px"><b>0.60</b></td><td style="padding:8px 10px">17</td></tr>
+  </table></div>
+  <img src="assets/prize_first_test.png" alt="First test: a CT slice, the predicted ink on each sheet, and the flattened prediction next to the official ink label" loading="lazy" style="width:100%;border-radius:10px;border:1px solid var(--line)">
+  <p class="note" style="margin-top:10px">Best block in the first test: the CT slice, the ink found on each sheet, then the flattened sheet next to the official ink label (white = ink).</p>
+  <p class="note" style="margin-top:18px">The full plan, the rules we follow, every scan region we use and the test results are open on GitHub: <a href="https://github.com/nicedreamzapp/herculaneum-search/tree/main/3d-ink-prize">3d-ink-prize</a>.</p>
+</div></section>
+
 <section><div class="wrap">
   <div class="honest">
     <div class="kicker" style="color:var(--gold)">What this is, and what it is not</div>
@@ -130,7 +147,7 @@ footer{padding:40px 0 70px;color:var(--muted);font-size:15px;border-top:1px soli
   </div>
 </div></section>
 
-<footer><div class="wrap">Matt Macosko · November 2026</div></footer>
+<footer><div class="wrap">Matt Macosko · November 2026, updated December 2026</div></footer>
 
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script type="module">
