@@ -147,6 +147,19 @@ if os.environ.get("READER") == "argus":
         global _ARGUS
         if _ARGUS is None:  # load after main() has picked the device
             _ARGUS = load_whitelisted_25d_reader(str(Path.home() / "vesuvius-3d-ink/weights/readers/argus-v3.pth"), device=ic.dev)[0].eval()
+        SC = float(os.environ.get("SCALE", "1.0"))  # in-plane zoom before reading
+        if SC != 1.0:
+            c0, h0, w0 = mask.shape
+            hs, ws = int(round(h0 * SC)), int(round(w0 * SC))
+            pts_s = F.interpolate(points.permute(0, 3, 1, 2), size=(hs, ws), mode="bilinear", align_corners=True).permute(0, 2, 3, 1)
+            nrm_s = F.normalize(F.interpolate(normals.permute(0, 3, 1, 2), size=(hs, ws), mode="bilinear", align_corners=True), dim=1).permute(0, 2, 3, 1)
+            msk_s = F.interpolate(mask[:, None].float(), size=(hs, ws), mode="nearest")[:, 0] > 0
+            os.environ["SCALE"] = "1.0"
+            try:
+                big = read_ink_argus(reader, ct, pts_s, nrm_s, msk_s)
+            finally:
+                os.environ["SCALE"] = str(SC)
+            return F.interpolate(big[:, None].cpu(), size=(h0, w0), mode="area")[:, 0].to(ic.dev)
         count, height, width = mask.shape
         P = ic.PATCH
         out = torch.zeros(count, height, width, device=ic.dev)
