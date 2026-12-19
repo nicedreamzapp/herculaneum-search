@@ -1,3 +1,5 @@
+> Superseded by WRITEUP.md
+
 # Plan: 3D Ink Detection Prize ($150K, due Jan 10 2027 11:59 PM PT)
 
 Hard rules at the top: never touch a reserved region (top third of the 13 GP scans, plus any scan of the same place);
@@ -7,8 +9,8 @@ logged before it starts. (Full rules: RULES.md.)
 ## Where the field stands (Dec 16 2026, from the repos)
 - **Pure 3D models are near chance at 9 µm.** stos AUC ~0.55 on PHerc0841, Lift9 (stos fine-tuned) 0.58, both ~0.54 on 1447.
 - **Leaders find the sheet inside the crop, then read it with a 2D reader.**
-  - ericnyt/vesuvius-3d-recto-stos: 0.81 on 0841, 0.74–0.76 on 1447, 0.90 on 0139.
-  - Grudgeboy/incrop-3d-ink: 0.86 on 0841, 0.81 on 1447.
+  - ericnyt/vesuvius-3d-recto-stos: 0.81 on 0841, 0.74–0.76 on 1447, 0.90 on 0139 (as published by the author).
+  - Grudgeboy/incrop-3d-ink: 0.86 on 0841, 0.81 on 1447 (as published by the author, on its own benchmark, not PR #2877).
   - The same reader on a real hand-made mesh gets 0.875, so in-crop surface quality is almost the whole gap.
 - **Nobody has shown readable text yet**, and readable text is what wins. incrop's own notes: 1–2 letters.
 - AUC numbers from different repos aren't comparable (different points and bands). We re-score everything on one benchmark.

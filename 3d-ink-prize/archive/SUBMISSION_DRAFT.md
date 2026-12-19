@@ -1,3 +1,5 @@
+> Superseded by WRITEUP.md
+
 # In-crop sheet reading for 3D ink detection
 
 Submission for the Vesuvius Challenge 3D Ink Detection Prize. (Draft: every number below is filled from the frozen run.)

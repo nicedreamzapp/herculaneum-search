@@ -1,4 +1,4 @@
-# scale test (argus-v3, sheets zoomed 1.18x before reading), 20 PHerc0841 cubes with the most test points (2026-12-16)
+# Fine-tune 1 snapshot 5000, 20 PHerc0841 cubes with the most test points (2026-12-18)
 
 Same cubes, points, scroll centre and scorer (PR #2877 band max) as the snap test. base = plain incrop from the full run; snap = incrop+snap; m7_m7 = m7 band + atlas normals; m7_avg = mean(m7, atlas) band + atlas normals.
 

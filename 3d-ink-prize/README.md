@@ -5,8 +5,10 @@ every attempt, including the ones that failed.
 
 **Start here: [WRITEUP.md](WRITEUP.md)** (the method, results, negatives, rule compliance and how to run it).
 
-Best result so far: blended ink AUC **0.849** on all 219 PHerc0841 cubes of the villa PR #2877 benchmark, with ink
-about three times tighter to the labelled sheet than the strongest public baseline. Letters are not yet readable.
+Where we stand: on the villa PR #2877 PHerc0841 benchmark, our 3-segment mean AUC is 0.7815 on the 42% of points our
+crops cover, below recto-stos's published 0.8117 on all points. Run by us on the same points with the same scorer, ours
+ranks first (pooled 0.849 vs 0.768 recto-stos and 0.775 incrop), and its ink peaks within 1 voxel of the labelled sheet
+for 48% of ink points (recto-stos 16%, incrop 34%). Letters are not yet readable. Details and known issues in WRITEUP.md.
 
 ## What is where
 
@@ -15,11 +17,11 @@ about three times tighter to the labelled sheet than the strongest public baseli
 | [WRITEUP.md](WRITEUP.md) | The main write-up |
 | [ATTEMPTS.md](ATTEMPTS.md) | One line per attempt: date, the one change, the numbers, kept or dropped |
 | [REVIEW-2026-12-18.md](REVIEW-2026-12-18.md) | A critical review of our own methods: what we did wrong, why letters are blobs, the plan |
-| [PLAN-sharp-reader.md](PLAN-sharp-reader.md) | The plan for a sharper ink reader (12/17) |
-| [PLAN.md](PLAN.md), [RULES.md](RULES.md), [DATA_MANIFEST.md](DATA_MANIFEST.md) | Overall plan, the prize rules, every scan and region we touch |
+| [RULES.md](RULES.md), [DATA_MANIFEST.md](DATA_MANIFEST.md) | The prize rules, every scan and region we touch |
+| [archive/](archive/) | Older plans and drafts, superseded by WRITEUP.md |
 | [WEIGHTS.md](WEIGHTS.md) | Every weight file the pipeline downloads, pinned and hash-checked, with licenses |
 | [ink3d/](ink3d/) | The inference package (`pip install -e ink3d`, then `ink3d predict ...`) |
-| [verify_z_bounds.py](verify_z_bounds.py) | The guard every loader calls so nothing reads a reserved region |
+| [verify_z_bounds.py](verify_z_bounds.py) | The reserved-region guard (checks a scan and z range against the reserved top thirds) |
 | [experiments/m7/](experiments/m7/) | 20-cube tests: surface averaging, cutoff, reader, zoom, fine-tune snapshots, comparison |
 | [experiments/full-0841/](experiments/full-0841/) | Full 219-cube runs, picker test, sheet and offset checks |
 | [experiments/snap/](experiments/snap/) | Snap-to-layer test (dropped) |

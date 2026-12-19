@@ -39,12 +39,17 @@ Cross-checked against incrop-3d-ink's reserved_bounds.json: all 13 agree. Guard:
 |---|---|
 | A fixed set of lower-third GP patches picked on setup day, coordinates written here before any run | letter test, write-up renders |
 
-## Training (only if we train anything)
+## Training (fine-tune experiments only; the submitted pipeline contains no weights we trained)
+Every segment we trained on, with scan coordinates and the reserved-range check, is listed in
+[training/TRAIN_MANIFEST.md](training/TRAIN_MANIFEST.md). All are from PHerc0139, PHerc0814 and PHerc0500P2, none of
+which is a judged scroll.
+
 | Source | Notes | License |
 |---|---|---|
-| stos 3D scribbles (hf buckets/scrollprize/datasets/stos), 308 MB | PHerc1667, 0139, Paris4, 0814, 0009B, 0500P2 at 2.4 µm | MIT |
-| reader-v2-labels, 1.1 GB | 70 segments at 7.9–9.4 µm; audit each against the reserved ranges | MIT |
-| ATLAS-15k rev fabd0c5 | surfaces only, allowed | MIT |
+| reader-v2-labels, 1.1 GB | used: PHerc0139 / 0814 / 0500P2 segments at 9.362 µm (TRAIN_MANIFEST.md) | MIT |
+| ink_9um native 9 µm human labels | used: 5 PHerc0139 segments (TRAIN_MANIFEST.md) | see TRAIN_MANIFEST.md |
+| stos 3D scribbles (hf buckets/scrollprize/datasets/stos), 308 MB | listed early as a candidate; not used for training | MIT |
+| ATLAS-15k rev fabd0c5 | not trained on by us; atlas-mini-h-allowed (as released) was trained on it by its author | MIT |
 
 ## Our 11/20 triage scrolls
 PHerc0841 (validation), 9B and 500P2 (both already in the stos training set), 343 (unused). None of them are in the GP 13.

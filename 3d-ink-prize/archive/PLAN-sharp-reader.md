@@ -1,3 +1,5 @@
+> Superseded by WRITEUP.md
+
 # Plan: a sharper ink reader (written 12/17/2026)
 
 Deadline Jan 10 2027 11:59 PM PT. Today Dec 17 = 24 days.
@@ -5,9 +7,11 @@ Rules at the top: no data from reserved regions (top third of each GP scan) in a
 inputs (2.5 mm max); code + weights + training data public under an open license by the deadline; every run logged.
 
 ## Why
-Our 3D pipeline reached blended AUC 0.844 on all 219 PHerc0841 cubes (best public: recto-stos 0.81). But the prize is
-judged on readable letters, and on 12/17 the argus-v3 reader run on the HAND-TRACED sheet still gave a thick blob for
-the kappa. The blur is the reader's limit, not our sheets. Letters need a sharper reader.
+Our 3D pipeline reached blended pooled AUC 0.844 on the 42% of PHerc0841 points our 219 cubes cover (not comparable
+with recto-stos's published 0.81, a 3-segment mean on all points; see WRITEUP.md). But the prize is judged on readable
+letters, and on 12/17 the argus-v3 reader run on the HAND-TRACED sheet still gave a thick blob for the kappa. At the
+time we read this as the reader's limit, not our sheets; that is not proven, because our mesh read is still about 0.10
+below the published mesh read (WRITEUP.md, Known issues).
 
 ## What we depend on
 - Scroll Prize public scans and ink labels (scrollprize datasets, reader-v2-labels, ink_9um). It's the contest's own

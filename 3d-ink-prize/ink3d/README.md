@@ -10,7 +10,7 @@ The scan is processed in 256^3 crops. For each crop the code finds the papyrus s
 
 Python 3.11 or newer (the frozen results were produced on Python 3.14.5, macOS arm64). Dependencies in `pyproject.toml` are lower bounds (the exact versions of the frozen run are listed there in a comment).
 
-    cd submission/ink3d
+    cd 3d-ink-prize/ink3d
     pip install -e .
     pip install -e ".[remote]"    # only if --volume is an http(s) URL (adds fsspec)
     pip install -e ".[cuda]"      # optional, adds triton for fused kernels on NVIDIA GPUs
@@ -30,7 +30,7 @@ Flags of `predict`:
 | `--z-start`, `--z-end` | z range, end exclusive. Default: whole volume. |
 | `--y-start`, `--y-end`, `--x-start`, `--x-end` | optional y and x limits. Default: whole plane. |
 | `--level` | pyramid level to read (the one nearest 8-9.4 um). Default `0`. |
-| `--voxel-um` | written to the output metadata only. |
+| `--voxel-um` | written to the output metadata only; it does not change the 1.18x zoom, which is tuned for 9.37 um scans (see Known issues in ../WRITEUP.md). |
 | `--device` | `auto` (default), `cuda`, `mps` or `cpu`. |
 
 Whole volume:
@@ -68,7 +68,7 @@ It prints sheet counts, ink voxel counts, maximum absolute difference and correl
 
 ## Results
 
-PHerc0841, 20-cube test with the PR #2877 scorer (band max -4..+4): pooled AUC 0.874, per-cube AUC 0.780. Over all 219 PR #2877 cubes, blended AUC 0.849.
+PHerc0841, PR #2877 scorer (band max -4..+4). On the 219 cubes we ran (incrop's crop origins, covering 25,072 of the 60,213 benchmark points, 42%): 3-segment mean AUC 0.7815, pooled AUC 0.849, mean per-cube AUC 0.772. The 3-segment mean is the statistic recto-stos publishes (0.8117 on all points); our pooled 0.849 is not comparable with it. On the 20-cube test set (also used to choose the settings, so a selected number): pooled AUC 0.874, per-cube AUC 0.780. See ../WRITEUP.md for the like-for-like tables and known issues.
 
 ## Credits
 
