@@ -1,0 +1,38 @@
+{
+ "argus-v3": {
+  "fit_top_score_bottom": {
+   "shift": [
+    0,
+    5
+   ],
+   "raw": 0.342,
+   "registered": 0.3
+  },
+  "fit_bottom_score_top": {
+   "shift": [
+    -6,
+    0
+   ],
+   "raw": 0.286,
+   "registered": 0.32
+  }
+ },
+ "reader-v3": {
+  "fit_top_score_bottom": {
+   "shift": [
+    0,
+    7
+   ],
+   "raw": 0.251,
+   "registered": 0.205
+  },
+  "fit_bottom_score_top": {
+   "shift": [
+    -7,
+    -1
+   ],
+   "raw": 0.191,
+   "registered": 0.224
+  }
+ }
+}
