@@ -4,7 +4,7 @@ Crop-local 3D ink detection for Herculaneum scroll CT, our entry for the Vesuviu
 
 ## What it does
 
-The scan is processed in 256^3 crops. For each crop the code finds the papyrus sheets (mean of the m7 surface model and the atlas-mini-h surface band, cutoff 0.35, sheet normals from the atlas, winding direction from the umbilicus), flattens each sheet, zooms it 1.18x in plane, and reads ink with argus-v3 (horizontal-flip averaging, median/MAD normalisation). The ink is written back onto that sheet only. Crops start on a stride of 128 voxels and are blended with a 3D Hann window. A crop uses nothing outside itself except the umbilicus file. All settings are fixed in code; there are no tuning flags.
+The scan is processed in 256^3 crops. For each crop the code finds the papyrus sheets (mean of the m7 surface model and the atlas-mini-h surface band, cutoff 0.35, sheet normals from the atlas, winding direction from the umbilicus), flattens each sheet, zooms it in plane so the reader sees 7.937 um pixels (1.18x on a 9.366 um scan, 1.0885x on 8.64 um), and reads ink with argus-v3 (horizontal-flip averaging, median/MAD normalisation). The ink is written back onto that sheet only. Crops start on a stride of 128 voxels and are blended with a 3D Hann window. A crop uses nothing outside itself except the umbilicus file. All settings are fixed in code; there are no tuning flags. The zoom follows the scan's voxel size (below).
 
 ## Install
 
@@ -17,6 +17,7 @@ Python 3.11 or newer (the frozen results were produced on Python 3.14.5, macOS a
 
 ## Usage
 
+    ink3d preflight --volume <OME-Zarr folder or URL> [--umbilicus <file>] [region flags]
     ink3d predict --volume <OME-Zarr folder or URL> --umbilicus <file> --out <out.zarr> [options]
     ink3d fetch-weights
 
@@ -24,13 +25,15 @@ Flags of `predict`:
 
 | Flag | Meaning |
 |---|---|
-| `--volume` | required. OME-Zarr scan (v2 or v3), local folder or URL. Must be uint8. |
-| `--umbilicus` | required. JSON (`{"centre_yx": [y, x]}`, `{"points_zyx": [...]}`, `{"points_xyz": [...]}`, `control_points`, or a list of `[z,y,x]` or `{"z","y","x"}`) or a text/CSV file with z, y, x per line. |
+| `--volume` | required. OME-Zarr scan (v2 or v3), local folder or URL: the group (preferred) or one level array. uint8 is used as is; other types get a validated conversion (Data types below). |
+| `--umbilicus` | required, level-0 voxel coordinates. The scroll centre is taken per z slice; if the region leaves the file's z range a loud warning is printed and the end point is held. JSON (`{"centre_yx": [y, x]}`, `{"points_zyx": [...]}`, `{"points_xyz": [...]}`, `control_points`, or a list of `[z,y,x]` or `{"z","y","x"}`) or a text/CSV file with z, y, x per line. |
 | `--out` | required. Output folder; rerunning with the same folder resumes. |
-| `--z-start`, `--z-end` | z range, end exclusive. Default: whole volume. |
+| `--z-start`, `--z-end` | z range in voxels of the level read, end exclusive. Default: whole volume (refused on a judged scan, see Reserved regions). |
 | `--y-start`, `--y-end`, `--x-start`, `--x-end` | optional y and x limits. Default: whole plane. |
-| `--level` | pyramid level to read (the one nearest 8-9.4 um). Default `0`. |
-| `--voxel-um` | written to the output metadata only; it does not change the 1.18x zoom, which is tuned for 9.37 um scans (see Known issues in ../WRITEUP.md). |
+| `--level` | `auto` (default): the pyramid level whose voxel size is in 7.5-10 um, nearest 9.366 um. A number picks that level, but a level outside 7.5-10 um is refused with the list of levels and their sizes. |
+| `--voxel-um` | level-0 voxel size in um. Default: from the scan metadata (OME-Zarr scale with a micrometer unit, then the volume name such as `-8.640um-`, then `metadata.json` samplePixelSize); if none is found, the run stops and asks for it. It sets the reader zoom. |
+| `--intensity-window LO HI` | non-uint8 scans only: map LO..HI linearly onto 17..182 (see Data types). |
+| `--i-am-the-judge` | allow the reserved top third of the 13 judged scans. For the prize judges only. |
 | `--device` | `auto` (default), `cuda`, `mps` or `cpu`. |
 
 Whole volume:
@@ -42,13 +45,30 @@ z-ROI (z 4000 to 4512 here; a region must be at least 256 voxels long on each ax
     ink3d predict --volume /data/PHerc0841.zarr --umbilicus umbilicus.json \
         --z-start 4000 --z-end 4512 --out ink_roi.zarr
 
+Judges, on a reserved region of a judged scan (the 8.64 um zoom and the level are picked from the metadata):
+
+    ink3d preflight --volume https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc1447/volumes/20250521151220-8.640um-1.2m-116keV-masked.zarr \
+        --umbilicus PHerc1447_umbilicus.json --z-start 16384 --z-end 16896 --i-am-the-judge
+    ink3d predict  (same flags) --out ink_1447.zarr
+
 Tiling: 256^3 crops on a stride of 128 anchored at voxel 0 of the scan, plus one crop flush with each far edge of the region.
 
 Output: an OME-Zarr v2 group. Array `0` is float32, same shape and coordinates as the scan, chunks 128^3, Blosc zstd. Values are ink probability 0..1 on recto-surface voxels and 0 elsewhere (no sheet, or outside the requested region). All-zero chunks are not written. Per-crop results are also kept in `<out>/crops/` (`cube_Z_Y_X.npz`) and a timing log in `<out>/crops.log`.
 
-Resume: a crop whose file is already complete is skipped on rerun, and files are written atomically, so an interrupted run can be restarted with the same command. The blending step is run again at the end.
+Resume: a crop whose file is already complete and carries the same cache key (weights + settings, see Scan checks) is skipped on rerun, and files are written atomically, so an interrupted run can be restarted with the same command. The blending step is run again at the end.
 
 Empty crops: a crop that is all zeros is saved as an empty result without loading the models or touching the GPU.
+
+## Scan checks (zoom, level, data types, reserved regions, umbilicus, cache)
+
+Run `ink3d preflight` first. It reads metadata plus six 128^3 blocks from the legal part of the region (no GPU) and prints the levels and their voxel sizes, the level it would use, the zoom, the reserved-region check, the umbilicus z coverage, nonzero-voxel percentiles next to PHerc0841's (17/90/182), the intensity rule, the crop count and a runtime estimate at 54 s (M5) and 74 s (T4) per crop.
+
+- **Zoom.** `scale = 1.18 * voxel_um / 9.366`, so the reader always sees 9.366 / 1.18 = 7.937 um per pixel, the pixel size tuned on PHerc0841. On PHerc0841 this is exactly 1.18 (outputs identical to the frozen runs); 9.362 um scans get 1.1795 (the same 453-pixel grid); 8.64 um scans get 1.0885. We did not use `voxel_um / 7.9`: at 9.366 um it gives 1.1856, a 455-pixel grid instead of 453, which changes the frozen output. The zoom and its source are printed and stored in the output `.zattrs` under `ink3d`.
+- **Level.** Chosen by physical voxel size, never by index alone (see `--level`). Region flags are in voxels of the level read; the reserved check converts them to level 0.
+- **Data types.** uint8 is passed through untouched (all 13 judged scans are uint8). For other types the rule is fitted on the legal sample and never a blind cast: integer data whose values are all <= 255 is cast exactly; uint16 data that is all multiples of 257 is divided by 257, all multiples of 256 is shifted right 8 (both exact inverses of uint8 expansions); anything else (uint16 or float) is mapped linearly so the sample's nonzero p1 and p99 land on PHerc0841's uint8 p1 and p99 (17 and 182), 0 stays 0 (masked background) and other values are clipped to 1..255. The fit is rejected if the sample's median then lands more than 25 grey levels from PHerc0841's 90 (the histogram shape is too different); `--intensity-window LO HI` overrides it.
+- **Reserved regions.** The CLI knows the 13 judged scans (by the 14-digit volume id in the path or URL, or by the exact level-0 shape, so a renamed copy is still recognised) and refuses any region that reaches the reserved top third (z >= floor(2Z/3)) or any other scan of those scrolls, and says the largest legal `--z-end`. The judges must run on exactly those regions, so `--i-am-the-judge` lifts the refusal; it prints a banner and is recorded in the output metadata. `preflight` only reads blocks that end below the reserved start.
+- **Umbilicus.** The centre is interpolated per z slice of each crop (the earlier code used one centre at the crop's middle z). A constant `centre_yx` gives the same numbers as before. Outside the file's z range the end point is held, and the run prints how many z slices of the region that affects.
+- **Crop cache.** Each crop file stores a key: sha256 of the pinned weight digests, every setting that changes a crop (zoom, band cutoff, layers, level, intensity rule, umbilicus file, version). A rerun skips a crop only if its key matches; otherwise it is recomputed (and the run says how many). `<out>/crops/settings.json` holds the key and its inputs. Crop files written before this change have no key and are recomputed.
 
 ## Weights
 
@@ -64,7 +84,7 @@ About 54 s per 256^3 crop on an Apple M5 (MPS). Tested on CUDA: a free Colab Tes
 
     python compare_frozen.py <ink3d out folder> <z,y,x> [<z,y,x> ...]
 
-It prints sheet counts, ink voxel counts, maximum absolute difference and correlation per cube. On 2 PHerc0841 cubes the outputs matched the frozen pipeline to 3e-7. The script reads the frozen outputs from `~/vesuvius-3d-ink/runs/m7/out_avg35argus118/cubes`, which is not part of this package.
+It prints sheet counts, ink voxel counts, maximum absolute difference and correlation per cube. On 2 PHerc0841 cubes (12/19, after the MPS m7 repeat-until-agree fix) cube 14080_3328_3840 matches the frozen output to 3e-7 with an identical mask, and cube 14080_3200_3840 differs in 63 of 5.4 million ink voxels, most likely a bad m7 pass in the frozen research run (m7 on MPS was occasionally wrong before the fix; ink3d now reruns each m7 window on MPS until two passes agree bit for bit). The script reads the frozen outputs from `~/vesuvius-3d-ink/runs/m7/out_avg35argus118/cubes`, which is not part of this package.
 
 ## Results
 

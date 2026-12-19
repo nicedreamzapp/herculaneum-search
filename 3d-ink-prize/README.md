@@ -29,6 +29,7 @@ for 48% of ink points (recto-stos 16%, incrop 34%). Letters are not yet readable
 | [experiments/blur/](experiments/blur/) | Why letters are blobs: reader on the hand-traced sheet, Phase 0 reads, the letter sweep |
 | [experiments/letters/](experiments/letters/) | Letter tests on three sheets and the long letter strip |
 | [training/](training/) | Fine-tune scripts, target building, the label offset note, training data manifest, figures |
+| [results/2026-12-19/](results/2026-12-19/) | 12/19 results: judged-scan preflight, letter test, 0.914 repro, first PHerc1447 strip, MPS fix check |
 | [runs/](runs/) | Earlier summaries and pictures (12/16 to 12/17) |
 
 Scripts were written for our own machine and expect the project folder at `~/vesuvius-3d-ink` with the community

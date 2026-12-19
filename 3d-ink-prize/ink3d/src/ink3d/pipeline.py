@@ -4,7 +4,8 @@
      -> sheets (band cutoff 0.35) -> 17 layers along each sheet normal, sheet zoomed 1.18x in-plane
      -> argus-v3 2.5D reader (robust-MAD per window, h-flip TTA) -> written back onto the recto slab in 3D.
 
-Settings are fixed (BAND=0.35, SCALE=1.18, M7 mode avg, no TTA on m7, released argus-v3 weights). Code is the
+Settings are fixed (BAND=0.35, SCALE=1.18 at 9.366 um, M7 mode avg, no TTA on m7, released argus-v3 weights).
+SCALE follows the voxel size (set_scale; 1.18 * voxel_um / 9.366, so the reader always sees 7.937 um pixels). Code is the
 frozen research code: incrop-3d-ink incrop_3d_ink.py @ 1d6c2bb2 (MIT; functions copied unchanged) plus the
 runs/m7/incrop_m7.py overrides (m7 band, argus reader), restated without environment variables.
 Nothing outside the crop is read; the only outside input is the scroll centre.
@@ -31,7 +32,7 @@ MIN_AREA = 3000
 BAND = 0.35  # frozen: surface probability cutoff (incrop default 0.5)
 LINK = 1.2
 SLAB = np.arange(-1, 2.01, 0.5)
-SCALE = 1.18  # frozen: in-plane zoom of each sheet before the reader
+SCALE = 1.18  # frozen at 9.366 um: in-plane zoom of each sheet before the reader (see set_scale)
 M7_WIN, M7_STEP = 192, 64
 dev = torch.device("cpu")
 _ticks = 0
@@ -51,6 +52,21 @@ def set_device(name: str) -> torch.device:
         torch.backends.cudnn.allow_tf32 = False
     torch.set_float32_matmul_precision("highest")
     return dev
+
+
+def set_scale(voxel_um: float) -> float:
+    """Reader zoom for this scan's voxel size: 1.18 * voxel_um / 9.366 (exactly 1.18 on PHerc0841)."""
+    global SCALE
+    from .volume import reader_scale
+
+    SCALE = reader_scale(voxel_um)
+    return SCALE
+
+
+def settings() -> dict:
+    """Every setting that changes a crop's output (used for the crop cache key and the output metadata)."""
+    return dict(SIDE=SIDE, PATCH=PATCH, LAYERS=LAYERS.tolist(), MIN_AREA=MIN_AREA, BAND=BAND, LINK=LINK,
+                SLAB=SLAB.tolist(), SCALE=repr(SCALE), M7=[M7_WIN, M7_STEP, "avg"], reader="argus-v3 hflip TTA")
 
 
 def breathe():
@@ -157,6 +173,23 @@ def _gauss_weight():
     return torch.from_numpy(g).to(dev)
 
 
+def _m7_forward(net, patch, tries: int = 6):
+    """m7 logits for one window. On MPS the nnU-Net forward is occasionally wrong (found 12/19: the same window gives
+    logits up to 0.54 apart on a few repeats out of many, enough to move tens of mask voxels in a crop), so on MPS each
+    window is run until two passes agree bit for bit; that agreed result is the one every clean run produces."""
+    if dev.type != "mps":
+        return net(patch).float()
+    seen = []
+    for _ in range(tries):
+        out = net(patch).float()
+        torch.mps.synchronize()
+        for old in seen:
+            if torch.equal(old, out):
+                return out
+        seen.append(out)
+    raise RuntimeError(f"m7 gave {tries} different results for the same window on MPS; rerun with --device cpu")
+
+
 @torch.inference_mode()
 def m7_prob(net, ct):
     """m7 surface probability on one cube: 8 windows of 192^3 at step 64, Gaussian-blended, softmax channel 1."""
@@ -172,7 +205,7 @@ def m7_prob(net, ct):
             for xx in starts:
                 sl = (slice(z, z + M7_WIN), slice(y, y + M7_WIN), slice(xx, xx + M7_WIN))
                 patch = x[(slice(None), slice(None), *sl)]
-                p = torch.softmax(net(patch).float(), 1)[0, 1]
+                p = torch.softmax(_m7_forward(net, patch), 1)[0, 1]
                 acc[sl] += p * w
                 wsum[sl] += w
                 breathe()
@@ -325,7 +358,7 @@ def read_ink_argus(argus, ct, points, normals, mask):
 
 @torch.inference_mode()
 def read_ink(argus, ct, points, normals, mask):
-    """Frozen SCALE=1.18: zoom each sheet in-plane, read, area-downsample back to the 384x384 sheet grid."""
+    """SCALE (1.18 at 9.366 um): zoom each sheet in-plane, read, area-downsample back to the 384x384 sheet grid."""
     c0, h0, w0 = mask.shape
     hs, ws = int(round(h0 * SCALE)), int(round(w0 * SCALE))
     pts_s = F.interpolate(points.permute(0, 3, 1, 2), size=(hs, ws), mode="bilinear", align_corners=True).permute(0, 2, 3, 1)
@@ -362,12 +395,19 @@ def pack(value, weight):
 
 
 def process_crop(models, raw, origin, centre_yx):
-    """One 256^3 uint8 crop -> {sheets, mask_bits, values} (same file format as the frozen runs)."""
+    """One 256^3 uint8 crop -> {sheets, mask_bits, values} (same file format as the frozen runs).
+    centre_yx: the scroll centre, either one (y, x) for the whole crop or two arrays of SIDE values (one per z slice)."""
+    if raw.dtype != np.uint8:
+        raise TypeError(f"process_crop needs uint8 voxels, got {raw.dtype} (convert with volume.Intensity first)")
     ct = torch.from_numpy(raw.astype(np.float32)).to(dev)
     axis = torch.arange(SIDE, device=dev).float()
     to_centre = torch.zeros(3, SIDE, SIDE, SIDE, device=dev)
-    to_centre[1] = (float(centre_yx[0]) - float(origin[1]) - axis)[None, :, None]
-    to_centre[2] = (float(centre_yx[1]) - float(origin[2]) - axis)[None, None, :]
+    cy, cx = (np.broadcast_to(np.asarray(c, np.float64), (SIDE,)) for c in centre_yx)
+    # per z slice: (centre - origin) is formed in float64 and rounded once to float32, as the frozen scalar code did
+    dy = torch.from_numpy((cy - float(origin[1])).astype(np.float32)).to(dev)
+    dx = torch.from_numpy((cx - float(origin[2])).astype(np.float32)).to(dev)
+    to_centre[1] = dy[:, None, None] - axis[None, :, None]
+    to_centre[2] = dx[:, None, None] - axis[None, None, :]
     sheets = split_sheets(*predict_surface(models, ct, to_centre))
     if sheets is None:
         return dict(sheets=np.array(0))

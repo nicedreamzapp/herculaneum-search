@@ -21,8 +21,9 @@ Per crop (256³ voxels, 9.366 µm):
    (`scrollprize/surface_m7_nnunet`) and atlas-mini-h-allowed (a DINOvol-backbone surface model trained only on
    ATLAS-15k patches outside the reserved regions). Sheet normals come from atlas; their sign (verso to recto) comes
    from the umbilicus. The averaged band is cut at 0.35 and split into individual sheets.
-2. **Flatten and read.** Each sheet is sampled into a flat image stack along its normal, zoomed 1.18x so the papyrus
-   texture matches the reader's training scale, normalised by median and MAD, and read with argus-v3 (2.5D ink reader,
+2. **Flatten and read.** Each sheet is sampled into a flat image stack along its normal, zoomed 1.18x on a 9.366 µm scan
+   (1.18 × voxel µm / 9.366 in general, so the reader always sees 7.937 µm pixels) so the papyrus texture matches the
+   reader's training scale, normalised by median and MAD, and read with argus-v3 (2.5D ink reader,
    MIT), averaging the image with its horizontal flip.
 3. **Write back.** Ink is written into 3D only on the voxels of the sheet it was read from, so it does not bleed into
    neighbouring wraps.
@@ -144,16 +145,33 @@ Preferred render: the output is already confined to sheets, so we suggest render
 - **Inference input.** One crop at a time plus the umbilicus file; crops are combined only by Hann blending.
 
 ## Known issues
-- **Zoom is fixed for 9.37 µm scans.** The 1.18x zoom was tuned on PHerc0841 (9.366 µm). Four judged scans (PHerc0268,
-  0800, 1218, 1447) are 8.64 µm, where the same reasoning gives about 1.09x. `--voxel-um` is written to metadata only
-  and does not change the zoom. A single rule for every scroll (zoom = voxel size / 7.9 µm) is planned, not yet tested.
-- **Not yet run on any judged scan.** Every number and setting comes from PHerc0841, which is not judged. The pipeline
-  has not read the legal lower part of any of the 13 judged scans yet.
-- **uint8 only.** The CLI stops on any scan that is not uint8. We have not yet checked the data type of all 13 judged
-  volumes.
-- **Speed.** About 74 s per crop on a T4 at stride 128, against 13.5 s per crop on an L4 at stride 192 reported by
-  recto-stos. Our rough estimate is about 18 times more GPU time per volume (about 5.5x per crop on different GPUs,
-  and 3.4x more crops at stride 128). We have not yet costed a full judged region.
+- **Zoom now follows the voxel size (fixed 12/19); 8.64 µm results still untested.** The reader zoom is
+  1.18 × voxel_um / 9.366 (read from the scan metadata or name, or `--voxel-um`), so the reader always sees 7.937 µm
+  pixels: exactly 1.18 on PHerc0841 (output unchanged), 1.1795 on the nine 9.362 µm judged scans (same 453-pixel
+  grid), 1.0885 on the four 8.64 µm scans (PHerc0268, 0800, 1218, 1447). We kept the 1.18 anchor instead of
+  voxel_um / 7.9 because that gives 1.1856 at 9.366 µm and would change the frozen output. The rule is not yet
+  validated on scored 8.64 µm data. The pyramid level is now chosen by physical voxel size (7.5 to 10 µm, else refused).
+- **Barely run on a judged scan.** Every setting comes from PHerc0841, which is not judged. The only judged-scan
+  run so far is one legal PHerc1447 strip (35 crops, AUC 0.827, see [results/2026-12-19/](results/2026-12-19/)). A
+  metadata preflight of all 13 judged scans is in [results/2026-12-19/PREFLIGHT.md](results/2026-12-19/PREFLIGHT.md) (`ink3d preflight` does the same per scan).
+- **Data types (checked 12/19).** All 13 judged scans are uint8 (metadata), so the uint8 path is unchanged. Other
+  types no longer stop the run: a validated conversion (exact cast, ÷257 or >>8 when the sample proves it exact,
+  else a linear map of the sample's nonzero p1/p99 onto PHerc0841's 17/182, rejected if the median misfits) is
+  documented in ink3d/README.md.
+- **Umbilicus.** The centre is now taken per z slice (it was one centre per crop) and the CLI warns when a region
+  leaves the umbilicus z range instead of clamping silently. Public umbilicus files exist for 8 of the 13 judged
+  scans (7 in the open-data bucket, PHerc1447 in recto-stos); none of them reaches the bottom 1,200 to 2,140 slices.
+  PHerc0191, 0257, 0268, 1218 and 1545 have none, so a judge needs one made first.
+- **Reserved regions in the CLI (fixed 12/19).** `ink3d predict` refuses any region reaching the reserved top third
+  of the 13 judged scans, and any other scan of those scrolls, unless `--i-am-the-judge` is passed (the judges must
+  run there). Crop files now carry a key of the weight digests and every output-changing setting, so a rerun never
+  reuses crops made with other weights, zoom, level or intensity rule.
+- **m7 on Apple MPS was not repeatable (found and fixed 12/19).** The m7 nnU-Net forward on MPS is occasionally wrong (the same window gave logits up to 0.54 apart on a few repeats), which moved tens of mask voxels in a crop between two runs of the same code. ink3d now runs each m7 window on MPS until two passes agree bit for bit (about 5 s more per crop; CPU and CUDA unchanged). After the fix, three runs agree to 3e-7 with identical masks and PHerc0841 cube 14080_3328_3840 matches the frozen research output to 3e-7; cube 14080_3200_3840 differs from the research output in 63 of 5.4 million ink voxels, most likely a bad m7 pass in the research run itself. The scores were made before this fix, so a few such voxels may be in them.
+- **Speed.** About 54 s per crop on the M5 and 74 s on a T4 at stride 128, against 13.5 s per crop on an L4 at
+  stride 192 reported by recto-stos. Costed from the preflight: the reserved third of a judged scan holds about
+  37,000 to 157,000 crops that touch the scroll (extrapolated from the top legal slab), i.e. 560 to 2,360 M5 hours
+  per scan, so a full reserved third is out of reach without a faster path; the judges' 5 regions per scroll are
+  what the run is sized for.
 - **Mesh-read gap.** Our read of the hand-traced 213127 sheet scores 0.814 (on points with CT) against the published
   0.914; our read of the kappa sheet 022814 scores 0.777 against the published 0.830. Not explained yet.
 - **Training script z check.** training/finetune_argus_thin.py line 97 passes surface-volume layer indices (4 to 25)
