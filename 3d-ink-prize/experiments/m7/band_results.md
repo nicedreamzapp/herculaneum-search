@@ -1,0 +1,14 @@
+# sheet cutoff test (0.5 vs 0.35 on m7_avg), 20 PHerc0841 cubes with the most test points (2026-12-16)
+
+Same cubes, points, scroll centre and scorer (PR #2877 band max) as the snap test. base = plain incrop from the full run; snap = incrop+snap; m7_m7 = m7 band + atlas normals; m7_avg = mean(m7, atlas) band + atlas normals.
+
+| Version | Points | Ink AUC (pooled) | Per-cube mean | On sheet (0 vox) | 1 vox off | 2-4 off | Missed |
+|---|---|---|---|---|---|---|---|
+| base | 16111 | 0.7827 | 0.7363 | 49% | 16% | 26% | 9% |
+| snap | 16111 | 0.766 | 0.7222 | 48% | 16% | 28% | 9% |
+| m7_avg | 16111 | 0.8156 | 0.7412 | 46% | 12% | 24% | 18% |
+| m7_avg35 | 16111 | 0.8381 | 0.7056 | 52% | 13% | 25% | 10% |
+
+Cubes where snap scored higher than base: 5 of 14
+Cubes where m7_avg scored higher than base: 10 of 14
+Cubes where m7_avg35 scored higher than base: 8 of 14

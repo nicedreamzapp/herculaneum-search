@@ -1,0 +1,46 @@
+# 3D Ink Detection Prize: all our work
+
+Our entry for the Vesuvius Challenge 3D Ink Detection Prize, published in full so anyone can read every method and
+every attempt, including the ones that failed.
+
+**Start here: [WRITEUP.md](WRITEUP.md)** (the method, results, negatives, rule compliance and how to run it).
+
+Best result so far: blended ink AUC **0.849** on all 219 PHerc0841 cubes of the villa PR #2877 benchmark, with ink
+about three times tighter to the labelled sheet than the strongest public baseline. Letters are not yet readable.
+
+## What is where
+
+| Path | What it is |
+|---|---|
+| [WRITEUP.md](WRITEUP.md) | The main write-up |
+| [ATTEMPTS.md](ATTEMPTS.md) | One line per attempt: date, the one change, the numbers, kept or dropped |
+| [REVIEW-2026-12-18.md](REVIEW-2026-12-18.md) | A critical review of our own methods: what we did wrong, why letters are blobs, the plan |
+| [PLAN-sharp-reader.md](PLAN-sharp-reader.md) | The plan for a sharper ink reader (12/17) |
+| [PLAN.md](PLAN.md), [RULES.md](RULES.md), [DATA_MANIFEST.md](DATA_MANIFEST.md) | Overall plan, the prize rules, every scan and region we touch |
+| [WEIGHTS.md](WEIGHTS.md) | Every weight file the pipeline downloads, pinned and hash-checked, with licenses |
+| [ink3d/](ink3d/) | The inference package (`pip install -e ink3d`, then `ink3d predict ...`) |
+| [verify_z_bounds.py](verify_z_bounds.py) | The guard every loader calls so nothing reads a reserved region |
+| [experiments/m7/](experiments/m7/) | 20-cube tests: surface averaging, cutoff, reader, zoom, fine-tune snapshots, comparison |
+| [experiments/full-0841/](experiments/full-0841/) | Full 219-cube runs, picker test, sheet and offset checks |
+| [experiments/snap/](experiments/snap/) | Snap-to-layer test (dropped) |
+| [experiments/sheetcheck/](experiments/sheetcheck/) | Single-sheet localisation measurement |
+| [experiments/blur/](experiments/blur/) | Why letters are blobs: reader on the hand-traced sheet, Phase 0 reads, the letter sweep |
+| [experiments/letters/](experiments/letters/) | Letter tests on three sheets and the long letter strip |
+| [training/](training/) | Fine-tune scripts, target building, the label offset note, training data manifest, figures |
+| [runs/](runs/) | Earlier summaries and pictures (12/16 to 12/17) |
+
+Scripts were written for our own machine and expect the project folder at `~/vesuvius-3d-ink` with the community
+repos and data next to them; they are here so the methods can be read and reproduced, not as a polished tool. The
+polished tool is `ink3d/`.
+
+## Not included
+
+Scan data, our cached predictions and all weights stay out of git (tens of GB, and the scans are the Vesuvius
+Challenge's to distribute). Every weight is listed with its source and hash in WEIGHTS.md, and every training segment
+with its source and coordinates in [training/TRAIN_MANIFEST.md](training/TRAIN_MANIFEST.md). Nothing here uses the
+reserved regions of the 13 judged scans.
+
+## License
+
+Our code is MIT ([LICENSE](LICENSE)). Vendored code keeps its own license (ink3d/src/ink3d/_vendor/LICENSES/). Scan
+data and anything derived from it, including the pictures here, follow CC BY-NC 4.0.

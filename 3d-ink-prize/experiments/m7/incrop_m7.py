@@ -147,6 +147,10 @@ if os.environ.get("READER") == "argus":
         global _ARGUS
         if _ARGUS is None:  # load after main() has picked the device
             _ARGUS = load_whitelisted_25d_reader(str(Path.home() / "vesuvius-3d-ink/weights/readers/argus-v3.pth"), device=ic.dev)[0].eval()
+            if os.environ.get("ARGUS_CKPT"):  # fine-tuned weights on top of argus-v3's architecture
+                _sd = torch.load(os.environ["ARGUS_CKPT"], map_location="cpu", weights_only=False)["model"]
+                _ARGUS.load_state_dict(_sd, strict=True)
+                _ARGUS.to(ic.dev).eval()
         SC = float(os.environ.get("SCALE", "1.0"))  # in-plane zoom before reading
         if SC != 1.0:
             c0, h0, w0 = mask.shape

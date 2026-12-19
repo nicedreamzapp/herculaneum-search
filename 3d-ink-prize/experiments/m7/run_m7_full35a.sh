@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Full 219-cube run of incrop + m7 averaged surface (M7_MODE=avg), then score next to incrop and recto. Cutoff 0.35 + argus-v3 reader, approved by Matt 12/17 12:53 AM: "Run all 219 with new reader".
+# Full 219-cube run of incrop + m7 averaged surface (M7_MODE=avg), then score next to incrop and recto. Cutoff 0.35 + argus-v3 reader.
 cd ~/vesuvius-3d-ink
 F=runs/full-0841; O=runs/m7/full_avg35argus; P=runs/m7/full35a_progress.txt
 mkdir -p $O

@@ -1,0 +1,105 @@
+{
+ "incrop": {
+  "points_covered": 25072,
+  "of_points": 60213,
+  "pooled_auc_unblended": 0.7637,
+  "pooled_auc_blended": 0.7753,
+  "segmean_auc_unblended": 0.6851,
+  "segmean_auc_blended": 0.6931,
+  "per_cube_auc": {
+   "n": 27,
+   "mean": 0.7562,
+   "min": 0.3003,
+   "p10": 0.5177,
+   "median": 0.7926,
+   "max": 0.9911,
+   "below_0.5": 3
+  }
+ },
+ "recto": {
+  "points_covered": 25072,
+  "of_points": 60213,
+  "pooled_auc_unblended": 0.7424,
+  "pooled_auc_blended": 0.7676,
+  "segmean_auc_unblended": 0.6164,
+  "segmean_auc_blended": 0.6365,
+  "per_cube_auc": {
+   "n": 27,
+   "mean": 0.6788,
+   "min": 0.0378,
+   "p10": 0.2364,
+   "median": 0.7263,
+   "max": 0.9753,
+   "below_0.5": 5
+  },
+  "s_per_cube": 18.7
+ },
+ "incrop_m7avg": {
+  "points_covered": 25072,
+  "of_points": 60213,
+  "pooled_auc_unblended": 0.7885,
+  "pooled_auc_blended": 0.7811,
+  "segmean_auc_unblended": 0.6302,
+  "segmean_auc_blended": 0.6096,
+  "per_cube_auc": {
+   "n": 27,
+   "mean": 0.7546,
+   "min": 0.322,
+   "p10": 0.477,
+   "median": 0.7936,
+   "max": 0.9997,
+   "below_0.5": 3
+  }
+ },
+ "incrop_m7avg35": {
+  "points_covered": 25072,
+  "of_points": 60213,
+  "pooled_auc_unblended": 0.818,
+  "pooled_auc_blended": 0.8239,
+  "segmean_auc_unblended": 0.7223,
+  "segmean_auc_blended": 0.7207,
+  "per_cube_auc": {
+   "n": 27,
+   "mean": 0.7391,
+   "min": 0.199,
+   "p10": 0.4326,
+   "median": 0.7899,
+   "max": 0.9985,
+   "below_0.5": 4
+  }
+ },
+ "incrop_m7avg35argus": {
+  "points_covered": 25072,
+  "of_points": 60213,
+  "pooled_auc_unblended": 0.8372,
+  "pooled_auc_blended": 0.844,
+  "segmean_auc_unblended": 0.7511,
+  "segmean_auc_blended": 0.7587,
+  "per_cube_auc": {
+   "n": 27,
+   "mean": 0.7525,
+   "min": 0.3118,
+   "p10": 0.4719,
+   "median": 0.7744,
+   "max": 0.9975,
+   "below_0.5": 4
+  }
+ },
+ "incrop_m7avg35argus118": {
+  "points_covered": 25072,
+  "of_points": 60213,
+  "pooled_auc_unblended": 0.8464,
+  "pooled_auc_blended": 0.8486,
+  "segmean_auc_unblended": 0.7792,
+  "segmean_auc_blended": 0.7815,
+  "per_cube_auc": {
+   "n": 27,
+   "mean": 0.7716,
+   "min": 0.3604,
+   "p10": 0.5304,
+   "median": 0.7943,
+   "max": 0.9968,
+   "below_0.5": 2
+  }
+ }
+}

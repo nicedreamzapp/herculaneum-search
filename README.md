@@ -13,7 +13,11 @@ A narrated two-minute video and an interactive 3D page showing a search for ink 
 
 ## Now: competing for the 3D Ink Detection Prize
 
-The Vesuvius Challenge opened a $150,000 prize for finding ink straight in the 3D CT scan, with no hand-traced surfaces, due January 10, 2027. We are entering it. Everything is in [`3d-ink-prize/`](3d-ink-prize/):
+The Vesuvius Challenge opened a $150,000 prize for finding ink straight in the 3D CT scan, with no hand-traced surfaces, due January 10, 2027. We are entering it. Everything is in [`3d-ink-prize/`](3d-ink-prize/), all methods and code included:
+
+- [`WRITEUP.md`](3d-ink-prize/WRITEUP.md): the main write-up (method, results, what did not help, how to run it)
+- [`ATTEMPTS.md`](3d-ink-prize/ATTEMPTS.md): every attempt with its numbers, kept or dropped
+- [`ink3d/`](3d-ink-prize/ink3d/): the inference package; [`experiments/`](3d-ink-prize/experiments/) and [`training/`](3d-ink-prize/training/): every experiment and training script with its results
 
 - [`PLAN.md`](3d-ink-prize/PLAN.md): where the field stands, our approach, and the day-by-day plan to the deadline
 - [`RULES.md`](3d-ink-prize/RULES.md): the prize rules we build against, quoted from the official page, with the 13 judged scans

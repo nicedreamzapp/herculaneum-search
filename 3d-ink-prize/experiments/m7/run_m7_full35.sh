@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Full 219-cube run of incrop + m7 averaged surface (M7_MODE=avg), then score next to incrop and recto. Cutoff 0.35 version, approved by Matt 12/16 7:40 PM: "All 219 at 0.35 (2.6 hr)".
+# Full 219-cube run of incrop + m7 averaged surface (M7_MODE=avg), then score next to incrop and recto. Cutoff 0.35 version.
 cd ~/vesuvius-3d-ink
 F=runs/full-0841; O=runs/m7/full_avg35; P=runs/m7/full35_progress.txt
 mkdir -p $O
