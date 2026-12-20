@@ -228,8 +228,11 @@ def predict(model: AtlasMiniH, ct: np.ndarray):
     shape = ct.shape
     padded = np.pad(ct, [(0, (-s) % STRIDE) for s in shape], mode="edge")
     device = next(model.decoder.parameters()).device
-    # ink3d: full fp32 on every device (upstream ran this under bf16 autocast on CUDA), so CUDA matches MPS/CPU.
-    with torch.autocast(device.type, enabled=False):
+    # ink3d: precision set by --precision (pipeline.amp_ctx): fp32 = autocast off on every device, so CUDA matches
+    # MPS/CPU (upstream ran this under bf16 autocast on CUDA); fp16/bf16 = autocast around the forward.
+    from ..pipeline import amp_ctx
+
+    with amp_ctx(device.type):
         band, normal = model(torch.from_numpy(np.ascontiguousarray(padded))[None].to(device))
     inside = tuple(slice(0, s) for s in shape)
     return (

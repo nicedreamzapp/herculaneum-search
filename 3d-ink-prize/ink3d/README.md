@@ -36,6 +36,7 @@ Flags of `predict`:
 | `--intensity-window LO HI` | non-uint8 scans only: map LO..HI linearly onto 17..182 (see Data types). |
 | `--i-am-the-judge` | allow the reserved top third of the 13 judged scans. For the prize judges only. |
 | `--device` | `auto` (default), `cuda`, `mps` or `cpu`. |
+| `--precision` | `auto` (default: fp16 on CUDA and MPS, fp32 on CPU), `fp32` (reference output), `fp16`, `bf16` (autocast around the model forwards only) or `tf32` (CUDA only). Part of the crop cache key. |
 
 Whole volume:
 
@@ -77,7 +78,9 @@ On first use (`ink3d predict`, or `ink3d fetch-weights` ahead of time) about 1.5
 
 ## Hardware and speed
 
-About 33 s per 256^3 crop on an Apple M5 (MPS) in a large run (56 s before the 12/19 speed changes): neighbouring crops reuse the atlas windows they share (exact; `--cache-gb`, default 8, about 10 of 27 windows recomputed per crop), all-zero m7 windows are computed once, and crops a pyramid level 8x coarser shows empty are not read (`--no-lowres-skip` to turn off). The output is unchanged (PHerc0841: max abs diff 3e-7, identical masks). Before those changes, on CUDA a free Colab Tesla T4 (Python 3.13, torch 2.14.1+cu130) took about 75 s per crop (the first crop about 155 s, with model loading and reading the scan over http). Every model runs in full fp32 on every device (no bf16/fp16 autocast, TF32 off on CUDA), so CUDA matches MPS: on the 2-cube test the sheet counts are identical, 99.9998% of ink voxels are shared, correlation 0.999997, mean abs difference 2e-5.
+About 33 s per 256^3 crop on an Apple M5 (MPS) in a large run (56 s before the 12/19 speed changes): neighbouring crops reuse the atlas windows they share (exact; `--cache-gb`, default 8, about 10 of 27 windows recomputed per crop), all-zero m7 windows are computed once, and crops a pyramid level 8x coarser shows empty are not read (`--no-lowres-skip` to turn off). The output is unchanged (PHerc0841: max abs diff 3e-7, identical masks). Before those changes, on CUDA a free Colab Tesla T4 (Python 3.13, torch 2.14.1+cu130) took about 75 s per crop (the first crop about 155 s, with model loading and reading the scan over http). With `--precision fp32` every model runs in full fp32 on every device (no bf16/fp16 autocast, TF32 off on CUDA), so CUDA matches MPS: on the 2-cube test the sheet counts are identical, 99.9998% of ink voxels are shared, correlation 0.999997, mean abs difference 2e-5.
+
+The default since 12/19 is fp16 on CUDA and MPS (about 18.5 s per crop on the M5, 1.8x faster): on labelled PHerc0841 (sheet 213127) cl-F1@6 0.2420 fp32 vs 0.2362 fp16, AUC 0.7932 vs 0.7937. A100 fp16 is estimated at 4 to 9 s per crop from the fp32 estimate and tensor-core assumptions, not measured. Use `--precision fp32` to reproduce the scored results.
 
 ## Verification
 

@@ -35,7 +35,10 @@ SLAB = np.arange(-1, 2.01, 0.5)
 SCALE = 1.18  # frozen at 9.366 um: in-plane zoom of each sheet before the reader (see set_scale)
 M7_WIN, M7_STEP = 192, 64
 dev = torch.device("cpu")
+PRECISION = "fp32"
 _ticks = 0
+PRECISIONS = ("fp32", "fp16", "bf16", "tf32")
+_AMP_DTYPE = {"fp16": torch.float16, "bf16": torch.bfloat16}
 
 
 def set_device(name: str) -> torch.device:
@@ -54,6 +57,34 @@ def set_device(name: str) -> torch.device:
     return dev
 
 
+def set_precision(name: str = "auto") -> str:
+    """Model precision (call after set_device). fp32: full fp32 everywhere (the reference, bit-identical to earlier
+    ink3d). fp16 / bf16: torch.autocast around the three model forwards only (atlas, m7, argus), so convolutions and
+    matmuls run in half precision while softmax/sigmoid, blending, sheet splitting and splatting stay fp32. tf32: fp32
+    weights with TF32 tensor-core matmuls/convolutions (CUDA only). auto: fp16 on CUDA and MPS, fp32 on CPU."""
+    global PRECISION
+    if name == "auto":
+        name = "fp32" if dev.type == "cpu" else "fp16"
+    if name not in PRECISIONS:
+        raise SystemExit(f"--precision must be one of {', '.join(PRECISIONS)} or auto, not {name!r}")
+    if name == "tf32":
+        if dev.type != "cuda":
+            raise SystemExit("--precision tf32 needs a CUDA GPU (use fp16 or fp32 on MPS/CPU)")
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.set_float32_matmul_precision("high")
+    PRECISION = name
+    return name
+
+
+def amp_ctx(device_type=None):
+    """Autocast context for a model forward: enabled only for --precision fp16/bf16, otherwise explicitly off."""
+    device_type = device_type or dev.type
+    if PRECISION in _AMP_DTYPE:
+        return torch.autocast(device_type, dtype=_AMP_DTYPE[PRECISION])
+    return torch.autocast(device_type, enabled=False)
+
+
 def set_scale(voxel_um: float) -> float:
     """Reader zoom for this scan's voxel size: 1.18 * voxel_um / 9.366 (exactly 1.18 on PHerc0841)."""
     global SCALE
@@ -66,7 +97,8 @@ def set_scale(voxel_um: float) -> float:
 def settings() -> dict:
     """Every setting that changes a crop's output (used for the crop cache key and the output metadata)."""
     return dict(SIDE=SIDE, PATCH=PATCH, LAYERS=LAYERS.tolist(), MIN_AREA=MIN_AREA, BAND=BAND, LINK=LINK,
-                SLAB=SLAB.tolist(), SCALE=repr(SCALE), M7=[M7_WIN, M7_STEP, "avg"], reader="argus-v3 hflip TTA")
+                SLAB=SLAB.tolist(), SCALE=repr(SCALE), M7=[M7_WIN, M7_STEP, "avg"], reader="argus-v3 hflip TTA",
+                precision=PRECISION)
 
 
 def breathe():
@@ -187,10 +219,12 @@ def _m7_forward(net, patch, tries: int = 6):
     logits up to 0.54 apart on a few repeats out of many, enough to move tens of mask voxels in a crop), so on MPS each
     window is run until two passes agree bit for bit; that agreed result is the one every clean run produces."""
     if dev.type != "mps":
-        return net(patch).float()
+        with amp_ctx():
+            return net(patch).float()
     seen = []
     for _ in range(tries):
-        out = net(patch).float()
+        with amp_ctx():
+            out = net(patch).float()
         torch.mps.synchronize()
         for old in seen:
             if torch.equal(old, out):
@@ -367,8 +401,9 @@ def read_ink_argus(argus, ct, points, normals, mask):
                 valid[inner] = mask_np[y0:y1, x0:x1]
                 x = robust_mad_normalize_slab(patch, valid)
                 x = torch.from_numpy(x)[None, None].to(dev)
-                lo = argus(x)
-                lf = argus(torch.flip(x, dims=(-1,)))
+                with amp_ctx():
+                    lo = argus(x).float()
+                    lf = argus(torch.flip(x, dims=(-1,))).float()
                 prob = torch.sigmoid(0.5 * (lo[0, 0] + torch.flip(lf[0, 0], dims=(-1,))).float())
                 out[k, y0:y1, x0:x1] += (prob * window)[inner]
                 weight[k, y0:y1, x0:x1] += window[inner]

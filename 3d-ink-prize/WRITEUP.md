@@ -115,14 +115,15 @@ training on these labels may want to check alignment first.
 ## Running it
 ```
 pip install -e .            # add [remote] to read volumes over HTTP
-ink3d predict --volume <zarr path or URL> --umbilicus <file> [--z-start N --z-end M] --out ink.zarr [--device cuda|mps|cpu]
+ink3d predict --volume <zarr path or URL> --umbilicus <file> [--z-start N --z-end M] --out ink.zarr [--device cuda|mps|cpu] [--precision auto|fp32|fp16|bf16|tf32]
 ```
 Weights download on first run from Hugging Face and are checked by digest (see WEIGHTS.md). Finished crops are skipped
 on restart, and empty crops are skipped quickly.
 
-Speed per 256³ crop: about 33 s on Apple M5 (MPS) in a large run and an estimated 17 s on an NVIDIA A100 (56 s on the
-M5 and 74 s on a T4 before the 12/19 speed changes, which leave the output unchanged; see Known issues for cost per
-volume).
+Speed per 256³ crop in fp32: about 33 s on Apple M5 (MPS) in a large run and an estimated 17 s on an NVIDIA A100 (56 s
+on the M5 and 74 s on a T4 before the 12/19 speed changes, which leave the output unchanged). The default precision is
+now fp16 on CUDA and MPS (fp32 on CPU): about 18.5 s per crop on the M5, an estimated 4 to 9 s on an A100. See
+Precision below and Known issues for cost per volume.
 CUDA vs MPS on the same two crops: correlation 0.999997, 99.9998% of ink voxels identical.
 
 Preferred render: the output is already confined to sheets, so we suggest rendering it directly with a slab of
@@ -144,6 +145,26 @@ Preferred render: the output is already confined to sheets, so we suggest render
     0139, 0500P2, 0009B, 0814, 0343P, 0172) plus renders of 0139, 1667, Paris 4 and 0814. None of these is an
     evaluation scroll, and its card states PHerc0841 and PHerc1447 were never used for training or selection.
 - **Inference input.** One crop at a time plus the umbilicus file; crops are combined only by Hann blending.
+
+## Precision (added 12/19)
+`--precision` picks how the three models (atlas, m7, argus) run: `fp32` (the reference; bit-identical to earlier ink3d),
+`fp16` or `bf16` (torch autocast around the model forwards only; softmax/sigmoid, blending, sheet splitting and
+splatting stay fp32) and `tf32` (fp32 weights, TF32 tensor cores, CUDA only). Default `auto` = fp16 on CUDA and MPS,
+fp32 on CPU. The precision is part of the crop cache key, so crops from different precisions never mix in one output.
+
+Letter check before changing the default (PHerc0841 sheet 213127, the 384³ block with the most human label inside the
+scored mask, 150,462 scored pixels, 61,071 label pixels, full pipeline on the M5, fixed threshold 0.70):
+
+| precision | cl-F1@6 | AUC | pixel flips vs fp32 | M5 s/crop |
+|---|---|---|---|---|
+| fp32 | 0.2420 | 0.7932 | 0 | 39.6 |
+| fp16 | 0.2362 | 0.7937 | 0.17% | 21.9 |
+| bf16 | 0.2370 | 0.7939 | 2.98% | 21.9 |
+
+AUC moves by under 0.001 and cl-F1 by 0.006, inside our 0.01 bar; on one block the cl-F1 noise is about 0.02 (the sign
+flips with the sampling radius), so this shows no letter loss, not a proven zero. fp16 is 1.8x faster end to end on
+the M5. fp16 moves surfaces slightly: on the 8-crop identity region 0.99% of mask voxels differ and 2 of 8 crops gain
+one or two sheets. Use `--precision fp32` to reproduce the scored results exactly.
 
 ## Known issues
 - **Zoom now follows the voxel size (fixed 12/19); 8.64 µm results still untested.** The reader zoom is
@@ -182,9 +203,14 @@ Preferred render: the output is already confined to sheets, so we suggest render
   Batching windows was tried and dropped: no speed gain on MPS and a 2e-5 difference. Crops an 8x-coarser level shows
   empty are no longer read (I/O only; checked on 30 border crops, all truly empty). The reserved third of a judged scan
   holds about 37,000 to 157,000 crops touching the scroll (extrapolated from the top legal slab), i.e. about 170 to 730
-  A100 hours per scan (was 320 to 1,340); only PHerc1218 and 1545 come under 200 (results/2026-12-19/PREFLIGHT.md).
-  The judges' 5 regions per scroll are what the run is sized for. The remaining lever is the atlas backbone (1.2 s of
-  its 1.3 s per window on the M5), which upstream ran in bf16; that would change the output and is not done.
+  A100 hours per scan in fp32 (was 320 to 1,340); only PHerc1218 and 1545 come under 200 (results/2026-12-19/PREFLIGHT.md).
+  The judges' 5 regions per scroll are what the run is sized for.
+- **fp16 default and A100 cost (12/19, estimated, not measured).** With the fp16 default (see Precision) the M5 runs a
+  crop in about 18.5 s instead of 33 s. No A100 was used: the A100 figures start from the fp32 estimate above (measured
+  T4 times FP32 peak ratios) and assume tensor cores speed up only the convolution/matmul share of each model (0.7 to
+  0.9) by a realistic 3 to 8x, a factor of 0.23 to 0.54, i.e. about 4 to 9 s per crop and about 40 to 395 A100 hours per
+  scan's reserved third (all 13 under 200 at the optimistic end, 11 of 13 at the pessimistic end; PHerc0268 and 0800
+  are the ones that may stay over). These need a real A100 timing before they are relied on.
 - **Mesh-read gap.** Our read of the hand-traced 213127 sheet scores 0.814 (on points with CT) against the published
   0.914; our read of the kappa sheet 022814 scores 0.777 against the published 0.830. Not explained yet.
 - **Training script z check.** training/finetune_argus_thin.py line 97 passes surface-volume layer indices (4 to 25)

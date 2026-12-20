@@ -82,18 +82,24 @@ peak ratio of T4 to A100 (TF32 is off in ink3d), applied to the per-stage M5 tim
 (on MPS m7 runs two passes per window for repeatability). New code assumes the large-run atlas reuse rate (10.1 of 27
 windows per crop, 8 GB cache); the output is unchanged (PHerc0841 max abs diff 3e-7).
 
-| Scroll | reserved crops in scroll (est.) | M5 h old / new | A100 h old / new (est.) |
-|---|---|---|---|
-| PHerc0125 | 54648 | 855 / 502 | 467 / 254 |
-| PHerc0191 | 71550 | 1119 / 658 | 611 / 333 |
-| PHerc0211 | 58350 | 913 / 536 | 498 / 271 |
-| PHerc0257 | 50078 | 783 / 460 | 428 / 233 |
-| PHerc0268 | 157434 | 2462 / 1448 | 1344 / 732 |
-| PHerc0358 | 47697 | 746 / 439 | 407 / 222 |
-| PHerc0800 | 100674 | 1574 / 926 | 860 / 468 |
-| PHerc0813 | 52580 | 822 / 483 | 449 / 245 |
-| PHerc0826 | 43868 | 686 / 403 | 375 / 204 |
-| PHerc1203 | 44350 | 694 / 408 | 379 / 206 |
-| PHerc1218 | 37380 | 585 / 344 | 319 / 174 |
-| PHerc1447 | 63945 | 1000 / 588 | 546 / 297 |
-| PHerc1545 | 38124 | 596 / 351 | 326 / 177 |
+fp16 columns (added 12/19, ink3d's new default on CUDA and MPS): M5 h = new x 18.5/33.1 (the 1.8x end-to-end speed-up
+measured on the M5). A100 h fp16 is ESTIMATED, not measured on an A100 (or a T4 in fp16): the fp32 A100 estimate
+times 0.23 to 0.54, assuming tensor cores speed up only the convolution/matmul share of model time (0.7 to 0.9) by a
+realistic 3 to 8x. Under 200 A100 h: 13 of 13 at the optimistic end, 11 of 13 at the pessimistic end (PHerc0268, 0800
+may stay over). Total 877 to 2,060 A100 h for all 13 reserved thirds.
+
+| Scroll | reserved crops in scroll (est.) | M5 h old / new | A100 h old / new (est.) | M5 h fp16 | A100 h fp16 (est.) |
+|---|---|---|---|---|---|
+| PHerc0125 | 54648 | 855 / 502 | 467 / 254 | 281 | 58-137 |
+| PHerc0191 | 71550 | 1119 / 658 | 611 / 333 | 368 | 77-180 |
+| PHerc0211 | 58350 | 913 / 536 | 498 / 271 | 300 | 62-146 |
+| PHerc0257 | 50078 | 783 / 460 | 428 / 233 | 257 | 54-126 |
+| PHerc0268 | 157434 | 2462 / 1448 | 1344 / 732 | 809 | 168-395 |
+| PHerc0358 | 47697 | 746 / 439 | 407 / 222 | 245 | 51-120 |
+| PHerc0800 | 100674 | 1574 / 926 | 860 / 468 | 518 | 108-253 |
+| PHerc0813 | 52580 | 822 / 483 | 449 / 245 | 270 | 56-132 |
+| PHerc0826 | 43868 | 686 / 403 | 375 / 204 | 225 | 47-110 |
+| PHerc1203 | 44350 | 694 / 408 | 379 / 206 | 228 | 47-111 |
+| PHerc1218 | 37380 | 585 / 344 | 319 / 174 | 192 | 40-94 |
+| PHerc1447 | 63945 | 1000 / 588 | 546 / 297 | 329 | 68-160 |
+| PHerc1545 | 38124 | 596 / 351 | 326 / 177 | 196 | 41-96 |

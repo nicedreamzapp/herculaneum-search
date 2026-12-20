@@ -1,7 +1,7 @@
 """ink3d predict: run the frozen crop pipeline over a whole volume or a z-range (z-ROI) and write a float ink zarr.
 
   ink3d predict --volume <zarr path or URL> --umbilicus <file> [--z-start N --z-end M] --out ink.zarr
-      [--device cuda|mps|cpu] [--level auto|N] [--voxel-um UM] [--i-am-the-judge]
+      [--device cuda|mps|cpu] [--precision auto|fp32|fp16|bf16|tf32] [--level auto|N] [--voxel-um UM] [--i-am-the-judge]
   ink3d preflight --volume <zarr path or URL> [--umbilicus <file>] [region flags]   (no GPU; reads a small legal sample)
   ink3d umbilicus --volume <zarr path or URL> --out umb.json   (no GPU; estimated from legal low-res slices only)
 
@@ -289,10 +289,11 @@ def predict(args):
     intensity = scan.fit_intensity()
     scale = P.set_scale(scan.voxel_um)
     dev = P.set_device(args.device)
+    precision = P.set_precision(args.precision)
     key, spec = cache_key(scan)
     print(f"scan {scan.info.root} level {scan.level.path or '(given)'}: {scan.voxel_um:g} um/voxel "
           f"({scan.info.voxel_source}), {scan.dtype}; reader zoom {scale:.6g}x -> {READER_PX_UM:.4f} um/pixel; "
-          f"intensity: {intensity.rule}", flush=True)
+          f"intensity: {intensity.rule}; device {dev.type}, precision {precision}", flush=True)
     warn = scan.umbilicus_warning()
     if warn:
         print(warn, flush=True)
@@ -354,17 +355,20 @@ def predict(args):
     print(f"{len(todo)} crops in {time.time() - t_all:.0f} s; {cache.stats()}; blending", flush=True)
     meta = dict(version=__version__, voxel_um=scan.voxel_um, voxel_um_source=scan.info.voxel_source,
                 level=scan.level.path, reader_scale=scale, reader_px_um=READER_PX_UM, intensity=intensity.as_dict(),
-                umbilicus_sha256=scan.umb.digest, reserved_check=status, cache_key=key, weights_sha256=weight_digests())
+                umbilicus_sha256=scan.umb.digest, reserved_check=status, cache_key=key, weights_sha256=weight_digests(),
+                precision=precision)
     write_blended(out, crops, origins, shape, box, scan.voxel_um, meta)
     print("wrote", out, flush=True)
 
 
 # ---------------------------------------------------------------- preflight
 
-# Measured 12/19 on PHerc0841 (day2/engineering/RESULT.md): M5 per-stage timings with the atlas window reuse at its
-# large-run rate (10.1 of 27 windows per crop); A100 estimated from the measured T4 74 s/crop of the old code scaled by
-# the FP32 peak ratio 19.5/8.1 (TF32 is off in ink3d). Small regions reuse fewer windows and run slower per crop.
-SEC_PER_CROP = {"Apple M5 (MPS)": 33.1, "NVIDIA A100 (est.)": 16.7}
+# Measured 12/19 on PHerc0841 (day2/engineering/RESULT.md, day2/fastmath/RESULT.md): M5 per-stage timings with the
+# atlas window reuse at its large-run rate (10.1 of 27 windows per crop), fp32 and fp16. A100 NOT measured: fp32 is the
+# measured T4 74 s/crop of the old code scaled by the FP32 peak ratio 19.5/8.1; fp16 applies a tensor-core factor of
+# 0.23-0.54 (conv/matmul share 0.7-0.9 of model time, realistic speed-up 3-8x) to that. Small regions run slower.
+SEC_PER_CROP = {"Apple M5 fp32": 33.1, "Apple M5 fp16": 18.5, "A100 fp32 (est.)": 16.7,
+                "A100 fp16 (est. best)": 3.8, "A100 fp16 (est. worst)": 9.0}
 
 
 def preflight(args) -> dict:
@@ -447,6 +451,10 @@ def main(argv=None):
     q.add_argument("--umbilicus", required=True, type=Path, help="scroll umbilicus file (JSON or z,y,x text), level-0 voxels")
     q.add_argument("--out", required=True, type=Path, help="output OME-Zarr folder (reruns resume here)")
     q.add_argument("--device", choices=("auto", "cuda", "mps", "cpu"), default="auto")
+    q.add_argument("--precision", choices=("auto", "fp32", "fp16", "bf16", "tf32"), default="auto",
+                   help="model precision (default auto: fp16 on CUDA and MPS, fp32 on CPU). fp32 = the reference "
+                        "output; fp16/bf16 = autocast around the model forwards only; tf32 = fp32 weights with TF32 "
+                        "tensor cores (CUDA only). Part of the crop cache key, so precisions never mix")
     q.add_argument("--cache-gb", type=float, default=8.0,
                    help="RAM for reusing atlas windows between neighbouring crops (default 8; never changes the "
                         "output, more RAM = fewer recomputed windows; 0 = off)")
