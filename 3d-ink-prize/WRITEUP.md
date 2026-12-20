@@ -120,7 +120,8 @@ ink3d predict --volume <zarr path or URL> --umbilicus <file> [--z-start N --z-en
 Weights download on first run from Hugging Face and are checked by digest (see WEIGHTS.md). Finished crops are skipped
 on restart, and empty crops are skipped quickly.
 
-Speed per 256³ crop: about 54 s on Apple M5 (MPS) and about 74 s on an NVIDIA T4 (see Known issues for cost per
+Speed per 256³ crop: about 33 s on Apple M5 (MPS) in a large run and an estimated 17 s on an NVIDIA A100 (56 s on the
+M5 and 74 s on a T4 before the 12/19 speed changes, which leave the output unchanged; see Known issues for cost per
 volume).
 CUDA vs MPS on the same two crops: correlation 0.999997, 99.9998% of ink voxels identical.
 
@@ -158,20 +159,32 @@ Preferred render: the output is already confined to sheets, so we suggest render
   types no longer stop the run: a validated conversion (exact cast, ÷257 or >>8 when the sample proves it exact,
   else a linear map of the sample's nonzero p1/p99 onto PHerc0841's 17/182, rejected if the median misfits) is
   documented in ink3d/README.md.
-- **Umbilicus.** The centre is now taken per z slice (it was one centre per crop) and the CLI warns when a region
-  leaves the umbilicus z range instead of clamping silently. Public umbilicus files exist for 8 of the 13 judged
-  scans (7 in the open-data bucket, PHerc1447 in recto-stos); none of them reaches the bottom 1,200 to 2,140 slices.
-  PHerc0191, 0257, 0268, 1218 and 1545 have none, so a judge needs one made first.
+- **Umbilicus.** The centre is taken per z slice and the CLI warns when a region leaves the umbilicus z range. Public
+  umbilicus files exist for 8 of the 13 judged scans; none reaches the bottom 1,200 to 2,140 slices. For the other five
+  (PHerc0191, 0257, 0268, 1218, 1545) `ink3d umbilicus` (added 12/19) estimates one from low-res (16x) z slices that lie
+  wholly below the reserved start, and extrapolates into the reserved z range without reading it. Checked against the
+  8 official files, the error is large: mean 442 voxels (max 1,450) in the read z range and mean 878 (max 2,023) in
+  the extrapolated reserved range; a per-slice mask centroid scores 491 / 903, and holding the official legal points
+  constant scores 993 in the reserved range, so the extrapolation is near what the legal data allows. The centre only
+  picks which side of a sheet is the recto, so the error matters for sheets within about that distance of the true
+  centre. Estimates for the five scans are in results/2026-12-19/umbilicus/ (VALIDATION.md has the per-scroll table).
 - **Reserved regions in the CLI (fixed 12/19).** `ink3d predict` refuses any region reaching the reserved top third
   of the 13 judged scans, and any other scan of those scrolls, unless `--i-am-the-judge` is passed (the judges must
   run there). Crop files now carry a key of the weight digests and every output-changing setting, so a rerun never
   reuses crops made with other weights, zoom, level or intensity rule.
 - **m7 on Apple MPS was not repeatable (found and fixed 12/19).** The m7 nnU-Net forward on MPS is occasionally wrong (the same window gave logits up to 0.54 apart on a few repeats), which moved tens of mask voxels in a crop between two runs of the same code. ink3d now runs each m7 window on MPS until two passes agree bit for bit (about 5 s more per crop; CPU and CUDA unchanged). After the fix, three runs agree to 3e-7 with identical masks and PHerc0841 cube 14080_3328_3840 matches the frozen research output to 3e-7; cube 14080_3200_3840 differs from the research output in 63 of 5.4 million ink voxels, most likely a bad m7 pass in the research run itself. The scores were made before this fix, so a few such voxels may be in them.
-- **Speed.** About 54 s per crop on the M5 and 74 s on a T4 at stride 128, against 13.5 s per crop on an L4 at
-  stride 192 reported by recto-stos. Costed from the preflight: the reserved third of a judged scan holds about
-  37,000 to 157,000 crops that touch the scroll (extrapolated from the top legal slab), i.e. 560 to 2,360 M5 hours
-  per scan, so a full reserved third is out of reach without a faster path; the judges' 5 regions per scroll are
-  what the run is sized for.
+- **Speed (12/19).** Measured per crop on the M5 (PHerc0841): atlas 35.6 s, m7 9.8 s (two passes per window on MPS),
+  argus 10.4 s, rest 0.6 s, total 56 s. Three exact changes: neighbouring crops reuse the atlas windows they share
+  (10.1 of 27 windows recomputed per crop in a large run with the default 8 GB cache), all-zero m7 windows are
+  computed once, and argus windows are cut on the CPU while the GPU runs. A crop now costs about 33 s on the M5 and an
+  estimated 17 s on an A100 (the measured T4 74 s scaled by the FP32 peak ratio 19.5/8.1; TF32 is off). PHerc0841
+  output old vs new code: max abs diff 3e-7, masks and sheet counts identical (the same as two runs of the old code).
+  Batching windows was tried and dropped: no speed gain on MPS and a 2e-5 difference. Crops an 8x-coarser level shows
+  empty are no longer read (I/O only; checked on 30 border crops, all truly empty). The reserved third of a judged scan
+  holds about 37,000 to 157,000 crops touching the scroll (extrapolated from the top legal slab), i.e. about 170 to 730
+  A100 hours per scan (was 320 to 1,340); only PHerc1218 and 1545 come under 200 (results/2026-12-19/PREFLIGHT.md).
+  The judges' 5 regions per scroll are what the run is sized for. The remaining lever is the atlas backbone (1.2 s of
+  its 1.3 s per window on the M5), which upstream ran in bf16; that would change the output and is not done.
 - **Mesh-read gap.** Our read of the hand-traced 213127 sheet scores 0.814 (on points with CT) against the published
   0.914; our read of the kappa sheet 022814 scores 0.777 against the published 0.830. Not explained yet.
 - **Training script z check.** training/finetune_argus_thin.py line 97 passes surface-volume layer indices (4 to 25)

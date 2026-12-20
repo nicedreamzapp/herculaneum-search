@@ -1,6 +1,6 @@
 # Preflight of the 13 judged scans (day 1, 2026-12-19)
 
-Made by our preflight script (the same checks as `ink3d preflight`) from bucket metadata plus legal-only reads (level-5 chunks and six level-0 128^3 blocks per scan, every chunk below the reserved start). Reserved ranges are counted from shape only. Crop counts: 256^3 crops on the stride-128 grid over the full y/x plane; 'in scroll' = the crop box touches a nonzero level-5 voxel (masked scans are 0 outside the scroll; empty crops are skipped in ~0 s). Runtime = in-scroll crops x 54 s (M5, MPS) or 74 s (T4). For the reserved third the in-scroll count reuses the top legal level-5 slab's footprint (an extrapolation; no reserved voxel was read).
+Made by our preflight script (the same checks as `ink3d preflight`) from bucket metadata plus legal-only reads (level-5 chunks and six level-0 128^3 blocks per scan, every chunk below the reserved start). Reserved ranges are counted from shape only. Crop counts: 256^3 crops on the stride-128 grid over the full y/x plane; 'in scroll' = the crop box touches a nonzero level-5 voxel (masked scans are 0 outside the scroll; empty crops are skipped in ~0 s). Runtime in the main table = in-scroll crops x 54 s (M5, MPS) or 74 s (T4), the code before the 12/19 speed changes; updated reserved-third runtimes are in the table below the totals. For the reserved third the in-scroll count reuses the top legal level-5 slab's footprint (an extrapolation; no reserved voxel was read).
 
 | Scroll | Volume | dtype | voxel um | Z x Y x X | levels | legal z | reserved z | zoom now | legal crops (in scroll) | legal h M5 / T4 | reserved crops in scroll (est.) | reserved h M5 / T4 | nonzero p1/p50/p99 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -73,3 +73,27 @@ Zarr URLs:
 - PHerc1218: https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc1218/volumes/20250521120456-8.640um-1.2m-116keV-masked.zarr
 - PHerc1447: https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc1447/volumes/20250521151220-8.640um-1.2m-116keV-masked.zarr
 - PHerc1545: https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked.zarr
+
+## Reserved-third runtimes after the 12/19 speed changes
+
+Per crop, measured on PHerc0841 (M5) and scaled for the A100: old code 56.3 s M5 / 30.7 s A100, new code 33.1 s M5 /
+16.7 s A100. A100 = the measured T4 74 s per crop (old code, CUDA, one m7 pass per window) times 8.1/19.5, the FP32
+peak ratio of T4 to A100 (TF32 is off in ink3d), applied to the per-stage M5 timings with m7 at one pass per window
+(on MPS m7 runs two passes per window for repeatability). New code assumes the large-run atlas reuse rate (10.1 of 27
+windows per crop, 8 GB cache); the output is unchanged (PHerc0841 max abs diff 3e-7).
+
+| Scroll | reserved crops in scroll (est.) | M5 h old / new | A100 h old / new (est.) |
+|---|---|---|---|
+| PHerc0125 | 54648 | 855 / 502 | 467 / 254 |
+| PHerc0191 | 71550 | 1119 / 658 | 611 / 333 |
+| PHerc0211 | 58350 | 913 / 536 | 498 / 271 |
+| PHerc0257 | 50078 | 783 / 460 | 428 / 233 |
+| PHerc0268 | 157434 | 2462 / 1448 | 1344 / 732 |
+| PHerc0358 | 47697 | 746 / 439 | 407 / 222 |
+| PHerc0800 | 100674 | 1574 / 926 | 860 / 468 |
+| PHerc0813 | 52580 | 822 / 483 | 449 / 245 |
+| PHerc0826 | 43868 | 686 / 403 | 375 / 204 |
+| PHerc1203 | 44350 | 694 / 408 | 379 / 206 |
+| PHerc1218 | 37380 | 585 / 344 | 319 / 174 |
+| PHerc1447 | 63945 | 1000 / 588 | 546 / 297 |
+| PHerc1545 | 38124 | 596 / 351 | 326 / 177 |

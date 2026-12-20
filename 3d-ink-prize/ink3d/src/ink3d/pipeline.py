@@ -139,9 +139,12 @@ def sample(volume, points):
 
 
 @torch.inference_mode()
-def predict_surface_atlas(model, ct, to_centre):
-    """Recto surface probability and unit normal (zyx, pointing to the scroll centre); 27 windows one at a time."""
+def predict_surface_atlas(model, ct, to_centre, origin=None, cache=None):
+    """Recto surface probability and unit normal (zyx, pointing to the scroll centre); 27 windows one at a time.
+    With a reuse.WindowCache and the crop origin, a window already computed for a neighbouring crop (same voxels) is
+    taken from the cache instead of being recomputed; the result is identical."""
     from ._vendor.atlas_mini_h import predict
+    from .reuse import window_key
 
     band_sum = torch.zeros(SIDE, SIDE, SIDE, device=dev)
     weight_sum = torch.zeros_like(band_sum)
@@ -151,7 +154,13 @@ def predict_surface_atlas(model, ct, to_centre):
     raw = ct.cpu().numpy().astype(np.uint8)
     for corner in np.ndindex(3, 3, 3):
         win = tuple(slice(64 * a, 64 * a + 128) for a in corner)
-        band, normal = predict(model, raw[win])
+        key = window_key(origin, corner) if cache is not None else None
+        res = cache.get(key, raw[win]) if cache is not None else None
+        if res is None:
+            res = predict(model, raw[win])
+            if cache is not None:
+                cache.put(key, raw[win], res)
+        band, normal = res
         band = torch.from_numpy(band).to(dev)
         normal = torch.from_numpy(normal[::-1].copy()).to(dev)  # xyz -> zyx
         inward = (normal * to_centre[(slice(None), *win)]).sum(0)
@@ -190,6 +199,9 @@ def _m7_forward(net, patch, tries: int = 6):
     raise RuntimeError(f"m7 gave {tries} different results for the same window on MPS; rerun with --device cpu")
 
 
+_M7_ZERO: dict = {}
+
+
 @torch.inference_mode()
 def m7_prob(net, ct):
     """m7 surface probability on one cube: 8 windows of 192^3 at step 64, Gaussian-blended, softmax channel 1."""
@@ -204,17 +216,22 @@ def m7_prob(net, ct):
         for y in starts:
             for xx in starts:
                 sl = (slice(z, z + M7_WIN), slice(y, y + M7_WIN), slice(xx, xx + M7_WIN))
-                patch = x[(slice(None), slice(None), *sl)]
-                p = torch.softmax(_m7_forward(net, patch), 1)[0, 1]
+                if not ct[sl].any():  # all-zero window (outside the scroll mask): one fixed result, computed once
+                    if _M7_ZERO.get(id(net)) is None:
+                        _M7_ZERO[id(net)] = torch.softmax(_m7_forward(net, x[(slice(None), slice(None), *sl)]), 1)[0, 1]
+                    p = _M7_ZERO[id(net)]
+                else:
+                    patch = x[(slice(None), slice(None), *sl)]
+                    p = torch.softmax(_m7_forward(net, patch), 1)[0, 1]
                 acc[sl] += p * w
                 wsum[sl] += w
                 breathe()
     return acc / wsum
 
 
-def predict_surface(models, ct, to_centre):
+def predict_surface(models, ct, to_centre, origin=None, cache=None):
     """Frozen M7_MODE=avg: band = mean(m7, atlas), normals = atlas."""
-    band_atlas, normal = predict_surface_atlas(models["atlas"], ct, to_centre)
+    band_atlas, normal = predict_surface_atlas(models["atlas"], ct, to_centre, origin, cache)
     band_m7 = m7_prob(models["m7"], ct)
     return 0.5 * (band_m7 + band_atlas), normal
 
@@ -335,17 +352,20 @@ def read_ink_argus(argus, ct, points, normals, mask):
     window = torch.outer(hann, hann).clamp(min=1e-3)
     for k in range(count):
         stack = torch.stack([sample(ct, points[k] + float(layer) * normals[k]) for layer in LAYERS]).round() * mask[k]
+        # windows are cut and normalized on the CPU from one copy of the sheet (same values as cutting them on the
+        # GPU), so the CPU work of the next window overlaps the GPU forward of this one
+        stack_np, mask_np = stack.cpu().numpy(), mask[k].cpu().numpy()
         for a in patch_starts(height):
             for b in patch_starts(width):
                 y0, x0, y1, x1 = max(a, 0), max(b, 0), min(a + P, height), min(b + P, width)
-                if not mask[k, y0:y1, x0:x1].any():
+                if not mask_np[y0:y1, x0:x1].any():
                     continue
                 inner = np.s_[y0 - a : y1 - a, x0 - b : x1 - b]
-                patch = torch.zeros(len(LAYERS), P, P, device=dev)
-                valid = torch.zeros(P, P, dtype=torch.bool, device=dev)
-                patch[(slice(None), *inner)] = stack[:, y0:y1, x0:x1]
-                valid[inner] = mask[k, y0:y1, x0:x1]
-                x = robust_mad_normalize_slab(patch.cpu().numpy(), valid.cpu().numpy())
+                patch = np.zeros((len(LAYERS), P, P), np.float32)
+                valid = np.zeros((P, P), bool)
+                patch[(slice(None), *inner)] = stack_np[:, y0:y1, x0:x1]
+                valid[inner] = mask_np[y0:y1, x0:x1]
+                x = robust_mad_normalize_slab(patch, valid)
                 x = torch.from_numpy(x)[None, None].to(dev)
                 lo = argus(x)
                 lf = argus(torch.flip(x, dims=(-1,)))
@@ -394,9 +414,10 @@ def pack(value, weight):
     return dict(mask_bits=np.packbits(m.cpu().numpy()), values=(value[m] / weight[m]).cpu().numpy())
 
 
-def process_crop(models, raw, origin, centre_yx):
+def process_crop(models, raw, origin, centre_yx, cache=None):
     """One 256^3 uint8 crop -> {sheets, mask_bits, values} (same file format as the frozen runs).
-    centre_yx: the scroll centre, either one (y, x) for the whole crop or two arrays of SIDE values (one per z slice)."""
+    centre_yx: the scroll centre, either one (y, x) for the whole crop or two arrays of SIDE values (one per z slice).
+    cache: optional reuse.WindowCache shared across the crops of a run (exact reuse of atlas windows)."""
     if raw.dtype != np.uint8:
         raise TypeError(f"process_crop needs uint8 voxels, got {raw.dtype} (convert with volume.Intensity first)")
     ct = torch.from_numpy(raw.astype(np.float32)).to(dev)
@@ -408,7 +429,7 @@ def process_crop(models, raw, origin, centre_yx):
     dx = torch.from_numpy((cx - float(origin[2])).astype(np.float32)).to(dev)
     to_centre[1] = dy[:, None, None] - axis[None, :, None]
     to_centre[2] = dx[:, None, None] - axis[None, None, :]
-    sheets = split_sheets(*predict_surface(models, ct, to_centre))
+    sheets = split_sheets(*predict_surface(models, ct, to_centre, origin, cache))
     if sheets is None:
         return dict(sheets=np.array(0))
     return dict(sheets=np.array(len(sheets[0])), **pack(*splat(read_ink(models["argus"], ct, *sheets), *sheets)))

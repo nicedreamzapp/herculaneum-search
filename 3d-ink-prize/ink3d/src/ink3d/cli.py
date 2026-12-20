@@ -3,6 +3,7 @@
   ink3d predict --volume <zarr path or URL> --umbilicus <file> [--z-start N --z-end M] --out ink.zarr
       [--device cuda|mps|cpu] [--level auto|N] [--voxel-um UM] [--i-am-the-judge]
   ink3d preflight --volume <zarr path or URL> [--umbilicus <file>] [region flags]   (no GPU; reads a small legal sample)
+  ink3d umbilicus --volume <zarr path or URL> --out umb.json   (no GPU; estimated from legal low-res slices only)
 
 Input checks before any crop is read: the pyramid level is chosen by physical voxel size (7.5-10 um, else refused);
 the reader zoom is 1.18 * voxel_um / 9.366 (1.18 on PHerc0841); non-uint8 scans get a validated conversion to the uint8
@@ -312,18 +313,33 @@ def predict(args):
           + (f", {stale} cached with other weights/settings will be recomputed" if stale else "")
           + f"), device {dev}", flush=True)
 
+    if todo and not args.no_lowres_skip:
+        from .lowres import empty_crops
+
+        empty, note = empty_crops(scan, todo)
+        print(note, flush=True)
+        for o in empty:  # no papyrus anywhere in the crop (checked at low resolution, see lowres.py)
+            save_atomic(crop_path(crops, o), dict(sheets=np.array(0), key=np.array(key)))
+        todo = [o for o in todo if o not in empty]
+
+    from .reuse import WindowCache, crop_order
+
+    todo = crop_order(todo)  # tile order: neighbouring crops share atlas windows (any order gives the same output)
+    cache = WindowCache(args.cache_gb * 1e9)
+    cache.plan(todo)
     models = None
     log = open(out / "crops.log", "a")
     t_all = time.time()
     for i, o in enumerate(todo, 1):
         t0 = time.time()
+        cache.begin(i - 1)
         raw = intensity.apply(np.asarray(volume[o[0]:o[0] + SIDE, o[1]:o[1] + SIDE, o[2]:o[2] + SIDE]))
         if not raw.any():  # outside the scroll mask: nothing to read, skip without touching the GPU
             save_atomic(crop_path(crops, o), dict(sheets=np.array(0), key=np.array(key)))
             continue
         if models is None:
             models = P.load_models(ensure_all())
-        res = P.process_crop(models, raw, o, scan.centre_per_z(o[0]))
+        res = P.process_crop(models, raw, o, scan.centre_per_z(o[0]), cache)
         save_atomic(crop_path(crops, o), dict(res, key=np.array(key)))
         dt = time.time() - t0
         line = f"crop {i}/{len(todo)} {list(o)} sheets {int(res['sheets'])} {dt:.1f} s"
@@ -335,7 +351,7 @@ def predict(args):
             torch.cuda.empty_cache()
         elif dev.type == "mps":
             torch.mps.empty_cache()
-    print(f"{len(todo)} crops in {time.time() - t_all:.0f} s; blending", flush=True)
+    print(f"{len(todo)} crops in {time.time() - t_all:.0f} s; {cache.stats()}; blending", flush=True)
     meta = dict(version=__version__, voxel_um=scan.voxel_um, voxel_um_source=scan.info.voxel_source,
                 level=scan.level.path, reader_scale=scale, reader_px_um=READER_PX_UM, intensity=intensity.as_dict(),
                 umbilicus_sha256=scan.umb.digest, reserved_check=status, cache_key=key, weights_sha256=weight_digests())
@@ -345,7 +361,10 @@ def predict(args):
 
 # ---------------------------------------------------------------- preflight
 
-SEC_PER_CROP = {"Apple M5 (MPS)": 54.0, "NVIDIA T4": 74.0}
+# Measured 12/19 on PHerc0841 (day2/engineering/RESULT.md): M5 per-stage timings with the atlas window reuse at its
+# large-run rate (10.1 of 27 windows per crop); A100 estimated from the measured T4 74 s/crop of the old code scaled by
+# the FP32 peak ratio 19.5/8.1 (TF32 is off in ink3d). Small regions reuse fewer windows and run slower per crop.
+SEC_PER_CROP = {"Apple M5 (MPS)": 33.1, "NVIDIA A100 (est.)": 16.7}
 
 
 def preflight(args) -> dict:
@@ -428,6 +447,11 @@ def main(argv=None):
     q.add_argument("--umbilicus", required=True, type=Path, help="scroll umbilicus file (JSON or z,y,x text), level-0 voxels")
     q.add_argument("--out", required=True, type=Path, help="output OME-Zarr folder (reruns resume here)")
     q.add_argument("--device", choices=("auto", "cuda", "mps", "cpu"), default="auto")
+    q.add_argument("--cache-gb", type=float, default=8.0,
+                   help="RAM for reusing atlas windows between neighbouring crops (default 8; never changes the "
+                        "output, more RAM = fewer recomputed windows; 0 = off)")
+    q.add_argument("--no-lowres-skip", action="store_true",
+                   help="read every crop at full resolution instead of skipping crops a low-res level shows empty")
     f = sub.add_parser("preflight", help="check a scan before a run (metadata + a small legal sample, no GPU)")
     _region_args(f)
     f.add_argument("--umbilicus", type=Path, help="scroll umbilicus file (to report its z coverage)")
@@ -435,12 +459,20 @@ def main(argv=None):
     f.add_argument("--no-sample", action="store_true", help="metadata only, read no voxels")
     f.add_argument("--json", action="store_true", help="also print the report as JSON")
     f.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)
+    u = sub.add_parser("umbilicus", help="estimate a scroll umbilicus from legal low-res slices (no GPU)")
+    from . import umbilicus as U
+
+    U.add_args(u)
     w = sub.add_parser("fetch-weights", help="download and verify all weights, then exit")
     del w
     args = p.parse_args(argv)
     if args.cmd == "fetch-weights":
         from .weights import ensure_all
         print(ensure_all())
+    elif args.cmd == "umbilicus":
+        from . import umbilicus as U
+
+        U.estimate(args.volume, args.level, args.step, args.out, args.cache)
     elif args.cmd == "preflight":
         r = preflight(args)
         if args.json:

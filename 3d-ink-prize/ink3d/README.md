@@ -19,6 +19,7 @@ Python 3.11 or newer (the frozen results were produced on Python 3.14.5, macOS a
 
     ink3d preflight --volume <OME-Zarr folder or URL> [--umbilicus <file>] [region flags]
     ink3d predict --volume <OME-Zarr folder or URL> --umbilicus <file> --out <out.zarr> [options]
+    ink3d umbilicus --volume <OME-Zarr folder or URL> --out <umbilicus.json>   (scans without an official one)
     ink3d fetch-weights
 
 Flags of `predict`:
@@ -61,13 +62,13 @@ Empty crops: a crop that is all zeros is saved as an empty result without loadin
 
 ## Scan checks (zoom, level, data types, reserved regions, umbilicus, cache)
 
-Run `ink3d preflight` first. It reads metadata plus six 128^3 blocks from the legal part of the region (no GPU) and prints the levels and their voxel sizes, the level it would use, the zoom, the reserved-region check, the umbilicus z coverage, nonzero-voxel percentiles next to PHerc0841's (17/90/182), the intensity rule, the crop count and a runtime estimate at 54 s (M5) and 74 s (T4) per crop.
+Run `ink3d preflight` first. It reads metadata plus six 128^3 blocks from the legal part of the region (no GPU) and prints the levels and their voxel sizes, the level it would use, the zoom, the reserved-region check, the umbilicus z coverage, nonzero-voxel percentiles next to PHerc0841's (17/90/182), the intensity rule, the crop count and a runtime estimate at 33 s (M5) and an estimated 17 s (A100) per crop (large runs; see Hardware and speed).
 
 - **Zoom.** `scale = 1.18 * voxel_um / 9.366`, so the reader always sees 9.366 / 1.18 = 7.937 um per pixel, the pixel size tuned on PHerc0841. On PHerc0841 this is exactly 1.18 (outputs identical to the frozen runs); 9.362 um scans get 1.1795 (the same 453-pixel grid); 8.64 um scans get 1.0885. We did not use `voxel_um / 7.9`: at 9.366 um it gives 1.1856, a 455-pixel grid instead of 453, which changes the frozen output. The zoom and its source are printed and stored in the output `.zattrs` under `ink3d`.
 - **Level.** Chosen by physical voxel size, never by index alone (see `--level`). Region flags are in voxels of the level read; the reserved check converts them to level 0.
 - **Data types.** uint8 is passed through untouched (all 13 judged scans are uint8). For other types the rule is fitted on the legal sample and never a blind cast: integer data whose values are all <= 255 is cast exactly; uint16 data that is all multiples of 257 is divided by 257, all multiples of 256 is shifted right 8 (both exact inverses of uint8 expansions); anything else (uint16 or float) is mapped linearly so the sample's nonzero p1 and p99 land on PHerc0841's uint8 p1 and p99 (17 and 182), 0 stays 0 (masked background) and other values are clipped to 1..255. The fit is rejected if the sample's median then lands more than 25 grey levels from PHerc0841's 90 (the histogram shape is too different); `--intensity-window LO HI` overrides it.
 - **Reserved regions.** The CLI knows the 13 judged scans (by the 14-digit volume id in the path or URL, or by the exact level-0 shape, so a renamed copy is still recognised) and refuses any region that reaches the reserved top third (z >= floor(2Z/3)) or any other scan of those scrolls, and says the largest legal `--z-end`. The judges must run on exactly those regions, so `--i-am-the-judge` lifts the refusal; it prints a banner and is recorded in the output metadata. `preflight` only reads blocks that end below the reserved start.
-- **Umbilicus.** The centre is interpolated per z slice of each crop (the earlier code used one centre at the crop's middle z). A constant `centre_yx` gives the same numbers as before. Outside the file's z range the end point is held, and the run prints how many z slices of the region that affects.
+- **Umbilicus.** The centre is interpolated per z slice of each crop (the earlier code used one centre at the crop's middle z). A constant `centre_yx` gives the same numbers as before. Outside the file's z range the end point is held, and the run prints how many z slices of the region that affects. For a scan with no official umbilicus, `ink3d umbilicus` estimates one from whole low-res (16x) z slices that lie entirely below the reserved start (byte-range reads, no reserved voxel downloaded): per slice it picks the point the sheet normals converge on, smooths the picks in z and extrapolates into the unread z range by decaying to the mean centre. Against the 8 official files: mean 442 voxels (max 1,450) where it read, mean 878 (max 2,023) in the extrapolated reserved z.
 - **Crop cache.** Each crop file stores a key: sha256 of the pinned weight digests, every setting that changes a crop (zoom, band cutoff, layers, level, intensity rule, umbilicus file, version). A rerun skips a crop only if its key matches; otherwise it is recomputed (and the run says how many). `<out>/crops/settings.json` holds the key and its inputs. Crop files written before this change have no key and are recomputed.
 
 ## Weights
@@ -76,7 +77,7 @@ On first use (`ink3d predict`, or `ink3d fetch-weights` ahead of time) about 1.5
 
 ## Hardware and speed
 
-About 54 s per 256^3 crop on an Apple M5 (MPS). Tested on CUDA: a free Colab Tesla T4 (Python 3.13, torch 2.14.1+cu130) takes about 75 s per crop (the first crop about 155 s, with model loading and reading the scan over http). Every model runs in full fp32 on every device (no bf16/fp16 autocast, TF32 off on CUDA), so CUDA matches MPS: on the 2-cube test the sheet counts are identical, 99.9998% of ink voxels are shared, correlation 0.999997, mean abs difference 2e-5.
+About 33 s per 256^3 crop on an Apple M5 (MPS) in a large run (56 s before the 12/19 speed changes): neighbouring crops reuse the atlas windows they share (exact; `--cache-gb`, default 8, about 10 of 27 windows recomputed per crop), all-zero m7 windows are computed once, and crops a pyramid level 8x coarser shows empty are not read (`--no-lowres-skip` to turn off). The output is unchanged (PHerc0841: max abs diff 3e-7, identical masks). Before those changes, on CUDA a free Colab Tesla T4 (Python 3.13, torch 2.14.1+cu130) took about 75 s per crop (the first crop about 155 s, with model loading and reading the scan over http). Every model runs in full fp32 on every device (no bf16/fp16 autocast, TF32 off on CUDA), so CUDA matches MPS: on the 2-cube test the sheet counts are identical, 99.9998% of ink voxels are shared, correlation 0.999997, mean abs difference 2e-5.
 
 ## Verification
 
