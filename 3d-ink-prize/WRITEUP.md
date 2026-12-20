@@ -146,6 +146,21 @@ Preferred render: the output is already confined to sheets, so we suggest render
     evaluation scroll, and its card states PHerc0841 and PHerc1447 were never used for training or selection.
 - **Inference input.** One crop at a time plus the umbilicus file; crops are combined only by Hann blending.
 
+## Prize rules compliance
+- **Crop size.** 256 voxels = 2.40 mm at 9.362 um and 2.21 mm at 8.64 um, under the 2.5 mm limit on all 13 judged scans.
+  `ink3d` refuses any voxel size above 9.765625 um, so the limit holds by construction.
+- **No outside information.** Every stage (atlas-mini-h windows, m7 windows, sheet sampling, argus-v3, splat) reads only
+  inside the crop; out-of-crop samples are zero and masked. Inputs are the crop plus the umbilicus file, and crops are
+  combined only by Hann blending. The one read past the crop edge is the coarse low-resolution check that decides whether
+  to skip an empty crop; it cannot change a non-empty result.
+- **Same method on every scroll.** Same weights (pinned by revision and sha256) and same settings everywhere. Zoom is a
+  fixed formula of the voxel size (1.18 x voxel um / 9.366), which keeps the reader at a constant physical resolution.
+- **No training on reserved regions.** We trained nothing in the package. Each model's training data and provenance is in
+  DATA_MANIFEST.md, and every region we read was checked with the reserved-region guard (verify_z_bounds.py).
+- **Deliverables.** Inference script (`ink3d predict`, whole volume or z-range), run instructions (ink3d/README.md),
+  this write-up, and the data and training-region lists (DATA_MANIFEST.md, training/TRAIN_MANIFEST.md).
+- **Licenses.** Our code is MIT, each third-party model keeps its own license, and scan data is CC BY-NC 4.0 (see README.md).
+
 ## Official run (precision and command)
 The official judged run uses **fp16 on a CUDA GPU** (the `auto` default on CUDA; stated explicitly below so it does not
 depend on hardware detection). The check that fp16 does not cost letters is in results/2026-12-19/ and the Precision

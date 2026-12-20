@@ -43,7 +43,17 @@ Challenge's to distribute). Every weight is listed with its source and hash in W
 with its source and coordinates in [training/TRAIN_MANIFEST.md](training/TRAIN_MANIFEST.md). Nothing here uses the
 reserved regions of the 13 judged scans.
 
-## License
+## Licenses
 
-Our code is MIT ([LICENSE](LICENSE)). Vendored code keeps its own license (ink3d/src/ink3d/_vendor/LICENSES/). Scan
-data and anything derived from it, including the pictures here, follow CC BY-NC 4.0.
+- **Our code:** MIT ([LICENSE](LICENSE), copyright 2026 Matt Macosko). Vendored code keeps its own license
+  (ink3d/src/ink3d/_vendor/LICENSES/).
+- **Third-party models.** The package downloads these at run time (pinned revisions, hashes in [WEIGHTS.md](WEIGHTS.md));
+  each stays under its maker's own license, and none is redistributed here:
+  - atlas-mini-h: MIT ([model card](https://huggingface.co/AlexSychovUN/atlas-mini-h-allowed))
+  - m7 surface model: Apache-2.0 ([model card](https://huggingface.co/scrollprize/surface_m7_nnunet))
+  - argus-v3: MIT ([model card](https://huggingface.co/ruiconte/argus-v3))
+  - DINOvol backbone under atlas-mini-h: no license is stated, see the
+    [model card](https://huggingface.co/scrollprize/g256_compassrope_qknorm_step_781000)
+- **Scan data and labels:** CC BY-NC 4.0, per the Vesuvius Challenge
+  [open-data LICENSE](https://vesuvius-challenge-open-data.s3.amazonaws.com/LICENSE.txt), which the prize allows.
+  Anything derived from the scans, including the pictures here, follows the same terms.
