@@ -26,7 +26,11 @@ REF_SCALE = 1.18
 READER_PX_UM = REF_UM / REF_SCALE  # 7.937 um per reader pixel
 
 # Pyramid levels we accept: the surface models and the reader were only ever run on 7.9-9.4 um data.
-LEVEL_UM_RANGE = (7.5, 10.0)
+# The upper bound is also the contest crop rule: one crop is 256 voxels and may not exceed 2.5 mm, so the voxel size
+# may not exceed 2500 / 256 = 9.765625 um. Anything coarser is refused (no crop-shrinking option; resample instead).
+MAX_CROP_MM = 2.5
+CROP_VOXELS = 256  # keep equal to cli.SIDE
+LEVEL_UM_RANGE = (7.5, 1000.0 * MAX_CROP_MM / CROP_VOXELS)  # (7.5, 9.765625)
 
 
 def reader_scale(voxel_um: float) -> float:
@@ -182,7 +186,8 @@ def choose_level(info: VolumeInfo, level_arg: str, voxel_um_arg: float | None):
         cand = [lv for lv in info.levels if lo <= info.level_um(lv) <= hi]
         if not cand:
             raise SystemExit(f"no pyramid level is between {lo} and {hi} um ({table}). The models were only run on "
-                             "7.9-9.4 um data; resample the scan or pass --level explicitly to see this refusal per level.")
+                             f"7.9-9.4 um data, and a {CROP_VOXELS}-voxel crop must stay within {MAX_CROP_MM} mm (voxel size at most {hi:.6g} um); "
+                             "resample the scan or pass --level explicitly to see this refusal per level.")
         cand = [min(cand, key=lambda lv: abs(info.level_um(lv) - REF_UM))]
     else:
         cand = [lv for lv in info.levels if lv.path == str(level_arg)]
@@ -192,7 +197,8 @@ def choose_level(info: VolumeInfo, level_arg: str, voxel_um_arg: float | None):
     um = info.level_um(lv)
     if not lo <= um <= hi:
         raise SystemExit(f"level {lv.path} is {um:.3f} um per voxel, outside {lo}-{hi} um ({table}). The surface "
-                         "models and the reader were never run at that resolution, so ink3d refuses it.")
+                         "models and the reader were never run at that resolution, and a "
+                         f"{CROP_VOXELS}-voxel crop would be {CROP_VOXELS * um / 1000:.3f} mm (limit {MAX_CROP_MM} mm), so ink3d refuses it.")
     return lv, um, note
 
 

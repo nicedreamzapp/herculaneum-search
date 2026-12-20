@@ -31,7 +31,7 @@ Flags of `predict`:
 | `--out` | required. Output folder; rerunning with the same folder resumes. |
 | `--z-start`, `--z-end` | z range in voxels of the level read, end exclusive. Default: whole volume (refused on a judged scan, see Reserved regions). |
 | `--y-start`, `--y-end`, `--x-start`, `--x-end` | optional y and x limits. Default: whole plane. |
-| `--level` | `auto` (default): the pyramid level whose voxel size is in 7.5-10 um, nearest 9.366 um. A number picks that level, but a level outside 7.5-10 um is refused with the list of levels and their sizes. |
+| `--level` | `auto` (default): the pyramid level whose voxel size is in 7.5-9.765 um (a 256-voxel crop may not exceed 2.5 mm, so coarser levels are refused), nearest 9.366 um. A number picks that level, but a level outside 7.5-9.765 um is refused with the list of levels and their sizes. |
 | `--voxel-um` | level-0 voxel size in um. Default: from the scan metadata (OME-Zarr scale with a micrometer unit, then the volume name such as `-8.640um-`, then `metadata.json` samplePixelSize); if none is found, the run stops and asks for it. It sets the reader zoom. |
 | `--intensity-window LO HI` | non-uint8 scans only: map LO..HI linearly onto 17..182 (see Data types). |
 | `--i-am-the-judge` | allow the reserved top third of the 13 judged scans. For the prize judges only. |
@@ -71,6 +71,14 @@ Run `ink3d preflight` first. It reads metadata plus six 128^3 blocks from the le
 - **Reserved regions.** The CLI knows the 13 judged scans (by the 14-digit volume id in the path or URL, or by the exact level-0 shape, so a renamed copy is still recognised) and refuses any region that reaches the reserved top third (z >= floor(2Z/3)) or any other scan of those scrolls, and says the largest legal `--z-end`. The judges must run on exactly those regions, so `--i-am-the-judge` lifts the refusal; it prints a banner and is recorded in the output metadata. `preflight` only reads blocks that end below the reserved start.
 - **Umbilicus.** The centre is interpolated per z slice of each crop (the earlier code used one centre at the crop's middle z). A constant `centre_yx` gives the same numbers as before. Outside the file's z range the end point is held, and the run prints how many z slices of the region that affects. For a scan with no official umbilicus, `ink3d umbilicus` estimates one from whole low-res (16x) z slices that lie entirely below the reserved start (byte-range reads, no reserved voxel downloaded): per slice it picks the point the sheet normals converge on, smooths the picks in z and extrapolates into the unread z range by decaying to the mean centre. Against the 8 official files: mean 442 voxels (max 1,450) where it read, mean 878 (max 2,023) in the extrapolated reserved z.
 - **Crop cache.** Each crop file stores a key: sha256 of the pinned weight digests, every setting that changes a crop (zoom, band cutoff, layers, level, intensity rule, umbilicus file, version). A rerun skips a crop only if its key matches; otherwise it is recomputed (and the run says how many). `<out>/crops/settings.json` holds the key and its inputs. Crop files written before this change have no key and are recomputed.
+
+## Official run
+The official judged run uses fp16 on CUDA, with the same settings on every scan:
+
+    ink3d predict --volume <scan.zarr> --umbilicus <umbilicus file> --out ink.zarr --device cuda --precision fp16
+
+`--precision fp32` is available and gives output identical to the earlier fp32-only code (max difference <= 1e-6).
+Voxel sizes above 9.765 um are refused (a 256-voxel crop may not exceed 2.5 mm); there is no crop-shrinking option.
 
 ## Weights
 

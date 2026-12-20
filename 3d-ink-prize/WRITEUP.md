@@ -31,7 +31,7 @@ Per crop (256³ voxels, 9.366 µm):
    divided by the summed weight. Where only one crop found the sheet, that crop's value is used at full weight, including
    near its edge.
 
-All models run in full fp32 on every device, so CUDA and Apple MPS give the same output (checked below).
+Models run in fp32 for the reference output (`--precision fp32`); the official run uses fp16 on CUDA (see Official run below). CUDA and Apple MPS gave the same fp32 output (checked below).
 
 ## Results
 All AUCs use the PR #2877 scorer (Mann-Whitney AUC of the maximum over -4..+4 voxels along the labelled normal)
@@ -146,6 +146,17 @@ Preferred render: the output is already confined to sheets, so we suggest render
     evaluation scroll, and its card states PHerc0841 and PHerc1447 were never used for training or selection.
 - **Inference input.** One crop at a time plus the umbilicus file; crops are combined only by Hann blending.
 
+## Official run (precision and command)
+The official judged run uses **fp16 on a CUDA GPU** (the `auto` default on CUDA; stated explicitly below so it does not
+depend on hardware detection). The check that fp16 does not cost letters is in results/2026-12-19/ and the Precision
+section below (cl-F1@6 0.2362 vs 0.2420, AUC 0.7937 vs 0.7932 on PHerc0841 sheet 213127). Command per scan:
+
+    ink3d predict --volume <scan.zarr> --umbilicus <umbilicus file> --out ink.zarr --device cuda --precision fp16
+
+`--precision fp32` is also available and gives output identical to the earlier fp32-only ink3d (max difference <= 1e-6 on
+the 8-crop identity region); fp32 is the reference for the scored numbers in this write-up. The same settings apply to
+every scan.
+
 ## Precision (added 12/19)
 `--precision` picks how the three models (atlas, m7, argus) run: `fp32` (the reference; bit-identical to earlier ink3d),
 `fp16` or `bf16` (torch autocast around the model forwards only; softmax/sigmoid, blending, sheet splitting and
@@ -172,7 +183,7 @@ one or two sheets. Use `--precision fp32` to reproduce the scored results exactl
   pixels: exactly 1.18 on PHerc0841 (output unchanged), 1.1795 on the nine 9.362 µm judged scans (same 453-pixel
   grid), 1.0885 on the four 8.64 µm scans (PHerc0268, 0800, 1218, 1447). We kept the 1.18 anchor instead of
   voxel_um / 7.9 because that gives 1.1856 at 9.366 µm and would change the frozen output. The rule is not yet
-  validated on scored 8.64 µm data. The pyramid level is now chosen by physical voxel size (7.5 to 10 µm, else refused).
+  validated on scored 8.64 µm data. The pyramid level is now chosen by physical voxel size (7.5 to 9.765 µm, else refused: a 256-voxel crop may not exceed 2.5 mm, so coarser voxels are refused outright).
 - **Barely run on a judged scan.** Every setting comes from PHerc0841, which is not judged. The only judged-scan
   run so far is one legal PHerc1447 strip (35 crops, AUC 0.827, see [results/2026-12-19/](results/2026-12-19/)). A
   metadata preflight of all 13 judged scans is in [results/2026-12-19/PREFLIGHT.md](results/2026-12-19/PREFLIGHT.md) (`ink3d preflight` does the same per scan).

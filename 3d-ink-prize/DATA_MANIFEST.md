@@ -27,6 +27,21 @@ have identical shapes). Axis order z,y,x confirmed in every multiscales block. R
 Cross-checked against incrop-3d-ink's reserved_bounds.json: all 13 agree. Guard: `verify_z_bounds.py` (this folder, and
 ~/vesuvius-3d-ink on the M5): `python3 verify_z_bounds.py check <volume|scroll|path> z0 z1 [--level L]`.
 
+## Models in the package: who trained each, on what
+We trained none of them. Every model is a third-party release used as published (pinned revisions and sha256 in WEIGHTS.md).
+Our own fine-tunes (listed under Training below) failed to beat these models and are not in the package.
+
+| Model | Trained by | Trained on | Source |
+|---|---|---|---|
+| atlas-mini-h (decoder and last backbone blocks) | AlexSychovUN | ATLAS-15k rev fabd0c5, patches outside the reserved region only (per the author's card) | https://huggingface.co/AlexSychovUN/atlas-mini-h-allowed |
+| DINOvol teacher backbone, g256 step 781000 (under atlas-mini-h) | Vesuvius Challenge | self-supervised pre-training on scroll volumes (a named exception in the rules) | https://huggingface.co/scrollprize/g256_compassrope_qknorm_step_781000 |
+| m7 surface model (nnU-Net v2 ResEnc-L) | Kaggle Surface Detection 1st place, hosted by scrollprize | 786 training volumes of that competition (named as allowed on the prize page) | https://huggingface.co/scrollprize/surface_m7_nnunet |
+| argus-v3 (ink reader) | ruiconte: average of 4 fine-tunes of reader-v3 (domenicor046, named as allowed) | reader-v2-labels segments of PHerc0139, 0814, 0500P2, 0009B, 0343P, 0172, plus 2.4 um renders of PHerc0139, 1667, Paris 4, 0814 (dataset card table). None is one of the 13 judged scrolls; the card states PHerc0841 and PHerc1447 were never used for training or selection | https://huggingface.co/ruiconte/argus-v3 |
+
+Our own data, used only for evaluation and tuning of settings (never training of any packaged model): PHerc0841 benchmark cubes
+and sheets (Validation table below), and lower-two-thirds PHerc1447 strips (results/2026-12-19/PHERC1447_STRIP.md). No reserved
+region was read (checked with verify_z_bounds.py).
+
 ## Validation (choose settings here)
 | Source | Use | License |
 |---|---|---|
